@@ -29,7 +29,7 @@ export const buildCloudflareWorker = async () => {
   await rm(CLOUDFLARE_WORKER_OUTPUT_DIRECTORY, { recursive: true, force: true });
 
   const result = await build({
-    entryPoints: [resolve("apps/api/src/index.ts")],
+    entryPoints: [resolve("apps/api/src/worker-entrypoint.ts")],
     outdir: CLOUDFLARE_WORKER_OUTPUT_DIRECTORY,
     entryNames: "index",
     chunkNames: "modules/[name]-[hash]",
@@ -61,7 +61,7 @@ export const buildCloudflareWorker = async () => {
     imports: metadata.imports,
   })));
   const entry = outputs.find((output) =>
-    normalizePath(output.entryPoint ?? "").endsWith("apps/api/src/index.ts"));
+    normalizePath(output.entryPoint ?? "").endsWith("apps/api/src/worker-entrypoint.ts"));
   const modules = outputs.filter((output) => normalizePath(output.path).includes("/modules/"));
   const dynamicImportPaths = new Set(
     entry?.imports.filter((item) => item.kind === "dynamic-import").map((item) => item.path) ?? [],

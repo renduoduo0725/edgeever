@@ -1,11 +1,19 @@
 import { isDemoModeEnabled } from "./demo-mode";
 import { createId, isoNow } from "./entity-utils";
-import type { Bindings } from "./api-context";
 import type {
   DatabaseAdapter,
   DatabaseQueryResult,
   PreparedStatementAdapter,
 } from "./storage-contract";
+
+export type OutboundWebhookEnv = {
+  EDGE_EVER_DEMO_MODE?: string;
+  EDGE_EVER_WEBHOOK_URL?: string;
+  EDGE_EVER_WEBHOOK_SECRET?: string;
+  EDGE_EVER_WEBHOOK_EVENTS?: string;
+  EDGE_EVER_WEBHOOK_IGNORE_ACTOR_IDS?: string;
+  webhookFetch?: typeof fetch;
+};
 
 export const OUTBOUND_WEBHOOK_TIMEOUT_MS = 10_000;
 export const OUTBOUND_WEBHOOK_SUPPRESS_HEADER = "x-edgeever-webhook-suppress";
@@ -181,14 +189,7 @@ export const matchesOutboundWebhookAction = (
 };
 
 export const resolveOutboundWebhookConfig = (
-  env: Pick<
-    Bindings,
-    | "EDGE_EVER_DEMO_MODE"
-    | "EDGE_EVER_WEBHOOK_URL"
-    | "EDGE_EVER_WEBHOOK_SECRET"
-    | "EDGE_EVER_WEBHOOK_EVENTS"
-    | "EDGE_EVER_WEBHOOK_IGNORE_ACTOR_IDS"
-  >,
+  env: OutboundWebhookEnv,
 ): OutboundWebhookConfig | null => {
   if (isDemoModeEnabled(env.EDGE_EVER_DEMO_MODE)) {
     return null;
@@ -385,38 +386,20 @@ export type WebhookExecutionContext = {
   waitUntil: (promise: Promise<unknown>) => void;
 };
 
-export const createOutboundWebhookSession = (
+const createDatabaseWebhookFlush = (
   request: Request,
-  runtimeEnv: Bindings,
-): {
-  env: Bindings;
-  flush: (ctx: WebhookExecutionContext, responseStatus: number) => void;
-} => {
-  const config = resolveOutboundWebhookConfig(runtimeEnv);
-  if (!config) {
-    return {
-      env: runtimeEnv,
-      flush: () => undefined,
-    };
-  }
-
+  config: OutboundWebhookConfig,
+  fetchImpl: typeof fetch,
+) => {
   const committedEvents: OutboundWebhookEvent[] = [];
   const suppressAgentEvents =
     request.headers.get(OUTBOUND_WEBHOOK_SUPPRESS_HEADER)?.trim() === "1";
 
-  const wrappedEnv: Bindings = {
-    ...runtimeEnv,
-    storage: {
-      ...runtimeEnv.storage,
-      db: wrapDatabaseForOutboundWebhook(runtimeEnv.storage.db, (event) => {
-        committedEvents.push(event);
-      }),
-    },
-  };
-
   return {
-    env: wrappedEnv,
-    flush(ctx, responseStatus) {
+    onCommitted(event: OutboundWebhookEvent) {
+      committedEvents.push(event);
+    },
+    flush(ctx: WebhookExecutionContext, responseStatus: number) {
       if (responseStatus >= 400 || committedEvents.length === 0) {
         return;
       }
@@ -435,9 +418,74 @@ export const createOutboundWebhookSession = (
         return;
       }
 
-      ctx.waitUntil(
-        deliverOutboundWebhook(config, deliverable, runtimeEnv.webhookFetch ?? fetch),
-      );
+      ctx.waitUntil(deliverOutboundWebhook(config, deliverable, fetchImpl));
     },
+  };
+};
+
+export const createOutboundWebhookSession = <
+  T extends OutboundWebhookEnv & { storage: { db: DatabaseAdapter } },
+>(
+  request: Request,
+  runtimeEnv: T,
+): {
+  env: T;
+  flush: (ctx: WebhookExecutionContext, responseStatus: number) => void;
+} => {
+  const config = resolveOutboundWebhookConfig(runtimeEnv);
+  if (!config) {
+    return {
+      env: runtimeEnv,
+      flush: () => undefined,
+    };
+  }
+
+  const tracker = createDatabaseWebhookFlush(
+    request,
+    config,
+    runtimeEnv.webhookFetch ?? fetch,
+  );
+
+  return {
+    env: {
+      ...runtimeEnv,
+      storage: {
+        ...runtimeEnv.storage,
+        db: wrapDatabaseForOutboundWebhook(runtimeEnv.storage.db, tracker.onCommitted),
+      },
+    },
+    flush: tracker.flush,
+  };
+};
+
+export const createWorkerOutboundWebhookSession = <
+  T extends OutboundWebhookEnv & { DB: DatabaseAdapter },
+>(
+  request: Request,
+  workerEnv: T,
+): {
+  env: T;
+  flush: (ctx: WebhookExecutionContext, responseStatus: number) => void;
+} => {
+  const config = resolveOutboundWebhookConfig(workerEnv);
+  if (!config) {
+    return {
+      env: workerEnv,
+      flush: () => undefined,
+    };
+  }
+
+  const tracker = createDatabaseWebhookFlush(
+    request,
+    config,
+    workerEnv.webhookFetch ?? fetch,
+  );
+
+  return {
+    env: {
+      ...workerEnv,
+      DB: wrapDatabaseForOutboundWebhook(workerEnv.DB, tracker.onCommitted),
+    },
+    flush: tracker.flush,
   };
 };

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -58,6 +59,78 @@ function restoreProtectedUpdater(cwd, baseCommit) {
       );
     }
   }
+}
+
+function reapplyWebhookPlatformHooks(cwd, baseCommit, targetCommit) {
+  const hasWorkerEntrypoint = runGit(
+    ["cat-file", "-e", `${baseCommit}:apps/api/src/worker-entrypoint.ts`],
+    { allowFailure: true, cwd },
+  ).status === 0;
+  if (!hasWorkerEntrypoint) return;
+
+  const workerBuildRelPath = "scripts/build-cloudflare-worker.mjs";
+  runGit(["rm", "-f", "--ignore-unmatch", "--", workerBuildRelPath], { cwd });
+  runGit(
+    ["restore", `--source=${targetCommit}`, "--staged", "--worktree", "--", workerBuildRelPath],
+    { cwd },
+  );
+  const workerBuildFullPath = resolve(cwd, workerBuildRelPath);
+  const workerBuildSource = readFileSync(workerBuildFullPath, "utf8");
+  if (!workerBuildSource.includes("apps/api/src/index.ts")) {
+    throw new Error(`Expected apps/api/src/index.ts anchor in ${workerBuildRelPath}`);
+  }
+  writeFileSync(
+    workerBuildFullPath,
+    workerBuildSource.replaceAll("apps/api/src/index.ts", "apps/api/src/worker-entrypoint.ts"),
+  );
+  runGit(["add", "--", workerBuildRelPath], { cwd });
+
+  const wranglerRunnerRelPath = "scripts/run-wrangler.mjs";
+  runGit(["rm", "-f", "--ignore-unmatch", "--", wranglerRunnerRelPath], { cwd });
+  runGit(
+    ["restore", `--source=${targetCommit}`, "--staged", "--worktree", "--", wranglerRunnerRelPath],
+    { cwd },
+  );
+  const wranglerFullPath = resolve(cwd, wranglerRunnerRelPath);
+  let wranglerSource = readFileSync(wranglerFullPath, "utf8");
+
+  const registryVarAnchor = '  EDGE_EVER_COMMUNITY_REGISTRY_URL: envValue("COMMUNITY_REGISTRY_URL"),';
+  if (wranglerSource.includes(registryVarAnchor) && !wranglerSource.includes("EDGE_EVER_WEBHOOK_URL:")) {
+    wranglerSource = wranglerSource.replace(
+      registryVarAnchor,
+      [
+        registryVarAnchor,
+        '  EDGE_EVER_WEBHOOK_URL: envValue("WEBHOOK_URL"),',
+        '  EDGE_EVER_WEBHOOK_EVENTS: envValue("WEBHOOK_EVENTS"),',
+        '  EDGE_EVER_WEBHOOK_IGNORE_ACTOR_IDS: envValue("WEBHOOK_IGNORE_ACTOR_IDS"),',
+      ].join("\n"),
+    );
+  }
+
+  const tomlAnchor = "const settings = parseToml(config);";
+  if (wranglerSource.includes(tomlAnchor)) {
+    wranglerSource = wranglerSource.replace(
+      tomlAnchor,
+      [
+        tomlAnchor,
+        'if (typeof settings.compatibility_date === "string") {',
+        "  settings.compatibility_flags = [",
+        '    ...new Set([...(settings.compatibility_flags ?? []), "global_fetch_strictly_public"]),',
+        "  ];",
+        "}",
+      ].join("\n"),
+    );
+  } else if (/^compatibility_date\s*=\s*"[^"]+"/m.test(wranglerSource) || wranglerSource.includes("compatibility_date")) {
+    wranglerSource = wranglerSource.replace(
+      /if \(workerName\) \{\r?\n  config = replaceTomlValue\(config, "name", workerName\);\r?\n\}/,
+      (match) => `${match}\n\nif (/^compatibility_date\\s*=\\s*"[^"]+"/m.test(config) && !/^compatibility_flags\\s*=/m.test(config)) {\n  config = config.replace(/^(compatibility_date\\s*=\\s*"[^"]+")/m, '$1\\ncompatibility_flags = ["global_fetch_strictly_public"]');\n}`,
+    );
+  } else {
+    throw new Error(`Could not locate compatibility_flags injection anchor in ${wranglerRunnerRelPath}`);
+  }
+
+  writeFileSync(wranglerFullPath, wranglerSource);
+  runGit(["add", "--", wranglerRunnerRelPath], { cwd });
 }
 
 function requireNoUpdaterChanges(cwd, baseCommit) {
@@ -209,6 +282,7 @@ function prepareCustomizedMerge(cwd, baseCommit, targetCommit) {
     }
 
     restoreProtectedUpdater(cwd, baseCommit);
+    reapplyWebhookPlatformHooks(cwd, baseCommit, targetCommit);
     const unresolved = runGit(["diff", "--name-only", "--diff-filter=U"], { cwd })
       .stdout.trim()
       .split("\n")
