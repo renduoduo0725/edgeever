@@ -1,23 +1,26 @@
 {
-  "version": "2.31.2",
+  "version": "2.35.0",
   "changes": {
     "en-US": [
-      "Fix saving WeChat chat imports that contain multiple images on desktop.",
-      "Use the GitHub icon for issue reporting in Settings and the desktop sync dialog.",
-      "Clarify that applying a desktop update restarts the app.",
-      "Show creation times for untitled notes in the note list, search results, and note-link pickers on web and desktop. Thanks to @anhnt256 in #874."
+      "Multidimensional tables now support row-level sync and chunked ZIP backups on D1 and Docker. Self-hosted servers migrate existing tables in the background. After migration, use a server version that supports shared records if you need to roll back. See #900.",
+      "Pinned notes stay at the top of the note list in every sort order.",
+      "On macOS, EdgeEver explains how to enable WeChat sharing when EdgeEver is missing from the share menu.",
+      "iOS dark mode now uses neutral colors across the app and editor.",
+      "The Web login and settings pages now link to the creator’s X profile."
     ],
     "zh-CN": [
-      "修复桌面端导入含多张图片的微信聊天记录后无法保存的问题。",
-      "设置页和桌面同步异常弹窗的问题反馈入口统一使用 GitHub 图标。",
-      "明确提示安装桌面更新会重启应用。",
-      "Web 和桌面端的笔记列表、搜索结果和笔记链接选择器现在会显示无标题笔记的创建时间。感谢 @anhnt256 在 #874 中的贡献。"
+      "多维表格在 D1 和 Docker 上支持按记录同步和分块 ZIP 备份。自托管服务升级后会在后台迁移现有表格。迁移完成后若需回滚，请使用支持共享记录的服务版本。详见 #900。",
+      "置顶笔记在所有排序方式下都显示在笔记列表顶部。",
+      "在 macOS 上，如果微信分享菜单里找不到 EdgeEver，应用会提示如何启用分享扩展。",
+      "iOS 深色模式在应用和编辑器中统一使用中性色。",
+      "Web 登录和设置页面新增开发者的 X 主页链接。"
     ],
     "ja": [
-      "複数の画像を含む WeChat のチャット履歴をデスクトップでインポートした後、保存できない問題を修正しました。",
-      "設定とデスクトップの同期ダイアログにある問題報告ボタンに GitHub アイコンを表示します。",
-      "デスクトップのアップデートを適用すると、アプリが再起動することを明示しました。",
-      "Web 版とデスクトップ版で、タイトルのないノートの作成日時をノート一覧、検索結果、ノートリンクの選択画面に表示します。"
+      "D1 と Docker で多次元テーブルのレコード単位の同期と分割 ZIP バックアップに対応しました。セルフホスト版のアップグレード後、既存のテーブルはバックグラウンドで移行されます。移行後にロールバックする場合は、共有レコード対応のサーバーバージョンを使用してください。",
+      "どの並べ替え方法でも、ピン留めしたノートが一覧の先頭に表示されるようになりました。",
+      "macOS の WeChat の共有メニューに EdgeEver が表示されないとき、共有拡張機能の有効化手順を案内します。",
+      "iOS のダークモードで、アプリとエディターにニュートラルな配色を採用しました。",
+      "Web 版のログイン画面と設定画面に開発者の X プロフィールへのリンクを追加しました。"
     ]
   }
 }

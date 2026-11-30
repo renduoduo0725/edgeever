@@ -1,3 +1,4 @@
+import { acknowledgeTableDraft, materializeTableChanges, queuedTableMutation } from "@/lib/table-sync";
 import {
   getMemoSyncBaseConflictDetails,
   getSyncRetryAt,
@@ -357,6 +358,39 @@ const acknowledge = async (
   await request("sync.outbox.ack", { id: item.id, version: item.version, remoteMemo, remoteNotebook, remoteTemplate });
 };
 
+type DesktopTableAttempt = {
+  version: number;
+  draft: Parameters<typeof queuedTableMutation>[0] & { contentJson: TiptapDoc };
+};
+
+const syncMemoDeleteChunk = async (memoIds: string[], permanent: boolean) => {
+  try {
+    await api.deleteMemos({ memoIds, permanent });
+  } catch (error) {
+    if (!(error instanceof ApiRequestError) || error.status !== 400 || error.code !== "missing_memos") throw error;
+
+    // A previous attempt or another delete may already have completed some
+    // of these IDs. The server rejects the entire chunk if any are missing.
+    const remaining: string[] = [];
+    const lookupConcurrency = 8;
+    for (let offset = 0; offset < memoIds.length; offset += lookupConcurrency) {
+      const ids = memoIds.slice(offset, offset + lookupConcurrency);
+      const eligibleIds = await Promise.all(ids.map(async (memoId) => {
+        try {
+          const { memo } = await api.getMemo(memoId, { includeDeleted: permanent });
+          if (permanent && !memo.isDeleted) throw error;
+          return memoId;
+        } catch (lookupError) {
+          if (lookupError instanceof ApiRequestError && lookupError.status === 404 && lookupError.code === "not_found") return null;
+          throw lookupError;
+        }
+      }));
+      remaining.push(...eligibleIds.filter((memoId): memoId is string => memoId !== null));
+    }
+    if (remaining.length > 0) await api.deleteMemos({ memoIds: remaining, permanent });
+  }
+};
+
 const syncOutboxItem = async (item: DesktopOutboxItem, stagedRewrites: StagedResourceRewrite[]) => {
   const rewrittenPayload = stagedRewrites.length > 0
     ? rewriteStagedResource(item.payload, stagedRewrites.filter((rewrite) => rewrite.memoId === String(item.payload.memoId ?? item.entityId))) as Record<string, unknown>
@@ -388,6 +422,33 @@ const syncOutboxItem = async (item: DesktopOutboxItem, stagedRewrites: StagedRes
     };
     const currentBase = { revision: editSession.baseRevision, contentHash: editSession.baseContentHash };
     const expectedBase = resolveDesktopMemoSyncBase(currentBase, queuedBase);
+    if (editSession.sharedTable) {
+      const attempt = payload.tableAttempt as DesktopTableAttempt | undefined;
+      const draft = attempt?.draft ?? {
+        ...expectedBase,
+        tableBase: payload.tableBase,
+        title: String(payload.title ?? ""),
+        contentJson: payload.contentJson as TiptapDoc,
+        contentMarkdown: typeof payload.contentMarkdown === "string" ? payload.contentMarkdown : undefined,
+        tags: Array.isArray(payload.tags) ? payload.tags.filter((tag): tag is string => typeof tag === "string") : [],
+      };
+      const mutation = await queuedTableMutation(draft, editSession.id);
+      if (mutation) {
+        const { memo } = await request("memo.get", { memoId, includeDeleted: true });
+        if (!attempt) {
+          const result = await request("sync.outbox.rememberTable", { id: item.id, version: item.version, draft });
+          if (!result.remembered) return undefined;
+        }
+        try {
+          const { receipt } = await api.updateTableRecords(memoId, mutation);
+          const acknowledged = acknowledgeTableDraft(memo, draft, receipt);
+          await acknowledge(attempt ? { ...item, version: attempt.version } : item, acknowledged);
+          return acknowledged;
+        } catch (error) {
+          if (!(error instanceof ApiRequestError) || error.code !== "revision_conflict" || isMemoSyncBaseCurrent(currentBase, expectedBase)) throw error;
+        }
+      }
+    }
     let syncBase = expectedBase;
     if (!isMemoSyncBaseCurrent(currentBase, expectedBase)) {
       const remote = await api.getMemo(memoId, { includeDeleted: true });
@@ -443,10 +504,18 @@ const syncOutboxItem = async (item: DesktopOutboxItem, stagedRewrites: StagedRes
   }
 
   if (item.kind === "memo.deleteBatch") {
-    await api.deleteMemos({
-      memoIds: Array.isArray(payload.memoIds) ? payload.memoIds.filter((memoId): memoId is string => typeof memoId === "string") : [],
-      permanent: Boolean(payload.permanent),
-    });
+    const ids = Array.isArray(payload.memoIds) ? payload.memoIds : [];
+    const memoIds = [...new Set(ids.flatMap((id) => typeof id === "string" ? [id.trim()] : []))];
+    if (memoIds.length === 0 || memoIds.includes("")) {
+      throw new ApiRequestError("Invalid note IDs for batch deletion.", 400, "invalid_input");
+    }
+    const permanent = Boolean(payload.permanent);
+    // The API accepts up to 100 IDs. Permanent deletes on older D1 servers
+    // also bind the workspace ID in the same SQL statement.
+    const chunkSize = permanent ? 99 : 100;
+    for (let offset = 0; offset < memoIds.length; offset += chunkSize) {
+      await syncMemoDeleteChunk(memoIds.slice(offset, offset + chunkSize), permanent);
+    }
     await acknowledge(item);
     return null;
   }
@@ -501,6 +570,12 @@ const syncOutboxItem = async (item: DesktopOutboxItem, stagedRewrites: StagedRes
     for (const notebookId of notebookDeleteIdsFromPayload(payload, String(payload.notebookId ?? item.entityId))) {
       await api.deleteNotebook(notebookId);
     }
+    await acknowledge(item);
+    return null;
+  }
+
+  if (item.kind === "notebook.trash") {
+    await api.trashNotebook(String(payload.notebookId ?? item.entityId));
     await acknowledge(item);
     return null;
   }
@@ -587,13 +662,17 @@ const syncOutbox = async (stagedRewrites: StagedResourceRewrite[], onlyKinds?: S
     // A local dependency has no cloud id yet. Leave the action pending until
     // its create succeeds rather than making a permanent not-found error.
     if ([item.payload.notebookId, item.payload.parentId].some((id) => typeof id === "string" && id.startsWith("nb_local_"))) continue;
-    // A merge's entityId is its new result, not a source dependency.
-    const memoDependencies = item.kind === "memo.merge"
+    if (item.kind === "notebook.trash"
+      && notebookDeleteIdsFromPayload(item.payload, item.entityId).some((id) => id.startsWith("nb_local_"))) continue;
+    // These actions target the IDs in the payload. A merge's entityId in
+    // particular is its new result, not a source dependency.
+    const memoDependencies = item.kind === "memo.merge" || item.kind === "memo.deleteBatch"
       ? (Array.isArray(item.payload.memoIds) ? item.payload.memoIds : [])
       : item.kind === "memo.create" ? [] : [item.entityId, item.payload.memoId];
     if (memoDependencies.some((id) => typeof id === "string" && id.startsWith("memo_local_"))) continue;
     try {
       const result = await syncOutboxItem(item, stagedRewrites);
+      if (result === undefined) continue;
       if ((item.kind === "memo.create" || item.kind === "memo.merge") && result && typeof result === "object" && "id" in result && typeof result.id === "string") {
         memoIdMappings.set(item.entityId, result.id);
         // Remap the live editor and advance its cloud base as soon as the
@@ -752,16 +831,19 @@ const pullRemoteChanges = async () => {
   }
 
   let cursor = status.cursor;
-  let response: SyncChangesResponse = await api.syncChanges({ cursor, limit: 200 });
+  let response: SyncChangesResponse = await api.syncChanges({ cursor, limit: 200, tableRecords: true });
   if (hasDesktopSyncStateReset({ cursor: status.cursor, syncIdentity: status.syncIdentity }, response)) {
     await bootstrapDesktopMirror(true);
     return;
   }
   while (response.changes.length > 0) {
-    await request("sync.apply", { changes: orderDesktopSyncChanges(response.changes) });
+    const changes = await materializeTableChanges(response.changes, async (memoId) => {
+      try { return (await request("memo.get", { memoId, includeDeleted: true })).memo; } catch { return null; }
+    });
+    await request("sync.apply", { changes: orderDesktopSyncChanges(changes) });
     cursor = response.cursor;
     if (!response.hasMore) break;
-    response = await api.syncChanges({ cursor, limit: 200 });
+    response = await api.syncChanges({ cursor, limit: 200, tableRecords: true });
     if (hasDesktopSyncStateReset({ cursor, syncIdentity: status.syncIdentity }, response)) {
       await bootstrapDesktopMirror(true);
       return;

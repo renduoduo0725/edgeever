@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { docToMarkdown, docToText, markdownToDoc, mergeMemoDocs } from "../packages/shared/src/content.ts";
 import { createDefaultDiagramDocument, getDiagramSummary, serializeDiagramDocument } from "../packages/shared/src/diagram.ts";
 import { createDefaultInfographicDocument, getInfographicSummary, serializeInfographicDocument } from "../packages/shared/src/infographic.ts";
 import { createDefaultTableDocument, getTableSummary, serializeTableDocument } from "../packages/shared/src/table.ts";
@@ -378,6 +379,26 @@ const renamedTag = await request("tag.rename", { tag: "batch-tag", name: "rename
 assert.equal(renamedTag.updated, 2);
 assert.ok((await request("tag.list")).tags.some((tag) => tag.name === "renamed-batch-tag"));
 assert.equal((await request("memo.moveBatch", { memoIds: [batchFirst.id, batchSecond.id], notebookId: batchNotebook.id })).moved, 2);
+const olderMemo = {
+  ...remoteMemo("memo_e2e_older_pin", { notebookId: batchNotebook.id }),
+  title: "Batch retro",
+  createdAt: "2000-01-01T00:00:00.000Z",
+};
+await applyRemoteMemo(olderMemo);
+assert.equal((await request("memo.pinBatch", { memoIds: [olderMemo.id], isPinned: true })).updated, 1);
+for (const sort of ["updated-desc", "created-desc", "title-asc", "title-desc"]) {
+  const list = (params) => request("memo.list", { notebookId: batchNotebook.id, sort, ...params });
+  const first = await list({ limit: 1 });
+  assert.deepEqual(first.memos.map((memo) => memo.id), [olderMemo.id], sort);
+  assert.equal(first.nextCursor, "1");
+  const rest = await list({ offset: Number(first.nextCursor), limit: 2 });
+  assert.deepEqual(rest.memos.map((memo) => memo.id).sort(), [batchFirst.id, batchSecond.id].sort());
+  assert.equal(rest.nextCursor, null);
+}
+assert.equal((await request("memo.pinBatch", { memoIds: [olderMemo.id], isPinned: false })).updated, 1);
+assert.equal((await request("memo.list", { notebookId: batchNotebook.id, sort: "created-desc" })).memos.at(-1).id, olderMemo.id);
+assert.equal((await request("memo.deleteBatch", { memoIds: [olderMemo.id] })).deleted, 1);
+assert.equal((await request("memo.emptyTrash")).deleted, 1);
 assert.equal((await request("memo.pinBatch", { memoIds: [batchFirst.id, batchSecond.id], isPinned: true })).updated, 2);
 assert.equal((await request("memo.list", { notebookId: batchNotebook.id, filter: "pinned", limit: 20 })).totalCount, 2);
 assert.equal((await request("memo.deleteBatch", { memoIds: [batchFirst.id, batchSecond.id] })).deleted, 2);
@@ -546,11 +567,21 @@ assert.equal(remainingNotebookIds.has(lawNotebook.id), false, "an empty child no
 assert.equal(remainingNotebookIds.has(historyNotebook.id), false, "every empty descendant should be deleted with the parent");
 const blockedNotebook = (await request("notebook.create", { name: "仍有笔记" })).notebook;
 const blockedChild = (await request("notebook.create", { name: "子笔记本", parentId: blockedNotebook.id })).notebook;
-await request("memo.create", { notebookId: blockedChild.id, title: "还在", contentMarkdown: "keep", tags: [] });
+const notebookTrashMemo = (await request("memo.create", { notebookId: blockedChild.id, title: "还在", contentMarkdown: "keep", tags: [] })).memo;
 await assert.rejects(request("notebook.delete", { notebookId: blockedNotebook.id }), /notebook_not_empty/);
 const blockedNotebookIds = new Set((await request("notebook.list")).notebooks.map((notebook) => notebook.id));
 assert.equal(blockedNotebookIds.has(blockedNotebook.id), true, "a notebook with notes in a child should stay");
 assert.equal(blockedNotebookIds.has(blockedChild.id), true, "a child notebook that still has notes should stay");
+await request("notebook.trash", { notebookId: blockedNotebook.id });
+const trashedNotebookIds = new Set((await request("notebook.list")).notebooks.map((notebook) => notebook.id));
+assert.equal(trashedNotebookIds.has(blockedNotebook.id), false);
+assert.equal(trashedNotebookIds.has(blockedChild.id), false);
+assert.equal((await request("memo.get", { memoId: notebookTrashMemo.id, includeDeleted: true })).memo.isDeleted, true);
+const trashAction = (await request("sync.outbox.list", { limit: 200 })).items.find((item) => item.kind === "notebook.trash");
+assert.deepEqual(trashAction.payload, { notebookId: blockedNotebook.id, notebookIds: [blockedChild.id, blockedNotebook.id] });
+const restoredChildMemo = (await request("memo.restore", { memoId: notebookTrashMemo.id })).memo;
+assert.equal(restoredChildMemo.notebookId, inbox.id);
+assert.equal(restoredChildMemo.contentMarkdown, "keep");
 
 // Reproduce the installed client's failed notebook acknowledgement with notes
 // and a child already referring to the placeholder.
@@ -636,11 +667,38 @@ for (const key of Object.keys(appearance)) assert.equal((await readAppearance())
 
 // Offline sources must become cloud ids inside a queued merge, and a merge
 // result must support another queued merge and an immediate editor autosave.
-const offlineSources = await Promise.all(["one", "two", "three"].map(async (body) => (
-  await request("memo.create", { notebookId: inbox.id, contentMarkdown: body })
+const offlineSources = await Promise.all([
+  "![One](/api/v1/resources/res_one/blob)",
+  "![Two](/api/v1/resources/res_two/blob)",
+  "Before\n\n![Three](/api/v1/resources/res_three/blob)\n\nAfter",
+].map(async (body) => (
+  await request("memo.create", { notebookId: inbox.id, contentMarkdown: body, contentJson: markdownToDoc(body) })
 ).memo));
-const offlineMerge = (await request("memo.merge", { memoIds: offlineSources.slice(0, 2).map(memo => memo.id) })).memo;
-const chainedMerge = (await request("memo.merge", { memoIds: [offlineMerge.id, offlineSources[2].id] })).memo;
+const prepareMerge = (memos) => {
+  const contentJson = mergeMemoDocs(memos.map((memo) => memo.contentJson));
+  return {
+    memoIds: memos.map((memo) => memo.id),
+    preparedContent: {
+      sources: memos.map(({ id, revision, contentHash }) => ({ id, revision, contentHash })),
+      contentJson,
+      contentMarkdown: docToMarkdown(contentJson),
+      contentText: docToText(contentJson),
+    },
+  };
+};
+const staleMerge = prepareMerge(offlineSources.slice(0, 2));
+staleMerge.preparedContent.sources[1].contentHash = "stale-hash";
+await assert.rejects(request("memo.merge", staleMerge), /source note changed/);
+for (const memoId of staleMerge.memoIds) assert.equal((await request("memo.get", { memoId })).memo.isDeleted, false);
+
+const offlineMerge = (await request("memo.merge", prepareMerge(offlineSources.slice(0, 2)))).memo;
+const reopenedGallery = (await request("memo.get", { memoId: offlineMerge.id })).memo.contentJson.content;
+assert.deepEqual(reopenedGallery.map((node) => node.type), ["edgeeverImageGallery"]);
+assert.deepEqual(reopenedGallery[0].content.map((image) => image.attrs.alt), ["One", "Two"]);
+const chainedMerge = (await request("memo.merge", prepareMerge([offlineMerge, offlineSources[2]]))).memo;
+assert.deepEqual(chainedMerge.contentJson.content.map((node) => node.type), [
+  "edgeeverImageGallery", "edgeeverMergeDivider", "paragraph", "image", "paragraph",
+]);
 const readQueuedMerge = async (memoId) => (await request("sync.outbox.list", { limit: 200 })).items.find(item => item.kind === "memo.merge" && item.entityId === memoId);
 for (const [index, source] of offlineSources.entries()) {
   const create = (await request("sync.outbox.list", { limit: 200 })).items.find(item => item.kind === "memo.create" && item.entityId === source.id);

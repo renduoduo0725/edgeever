@@ -9,6 +9,7 @@ import {
   mergeMemosRecord,
   updateMemoRecord,
 } from "./index.ts";
+import { SharedTableMigration } from "./table-storage-migration.ts";
 
 const executionContext = {
   passThroughOnException() {},
@@ -108,6 +109,41 @@ describe("database write optimizations", () => {
     expect(sqlite.query("SELECT COUNT(*) AS count FROM memos WHERE is_deleted = 0 AND title = 'Idempotent merge'").get().count).toBe(1);
     expect(sqlite.query("SELECT COUNT(*) AS count FROM audit_events WHERE action = 'memo.merge' AND entity_id = ?").get(completed.id).count).toBe(1);
     sqlite.close();
+  });
+
+  test("persists a photo gallery and keeps it intact when merging with prose", async () => {
+    const { database, sqlite } = createDatabase();
+    try {
+      const seed = getSeedMemo(sqlite);
+      const actor = { actorType: "user", actorId: "user_owner" };
+      const addMemo = (id, markdown) => {
+        sqlite.query(
+          `INSERT INTO memos (id, workspace_id, notebook_id, title, excerpt, tags_json, created_by, updated_by)
+           VALUES (?, ?, ?, ?, '', '[]', 'user', 'user')`,
+        ).run(id, seed.workspace_id, seed.notebook_id, id);
+        sqlite.query(
+          `INSERT INTO memo_contents (memo_id, content_json, content_markdown, content_text, content_hash)
+           VALUES (?, ?, ?, '', ?)`,
+        ).run(id, JSON.stringify(markdownToDoc(markdown)), markdown, id);
+      };
+      addMemo("memo_photo_a", "![A](/api/v1/resources/res_a/blob)");
+      addMemo("memo_photo_b", "![B](/api/v1/resources/res_b/blob)");
+      addMemo("memo_photo_text", "Before\n\n![C](/api/v1/resources/res_c/blob)\n\nAfter");
+
+      const galleryMemo = await mergeMemosRecord(database, seed.workspace_id, { memoIds: ["memo_photo_b", "memo_photo_a"] }, actor, "owner");
+      expect(galleryMemo.contentJson.content.map((node) => node.type)).toEqual(["edgeeverImageGallery"]);
+      expect(galleryMemo.contentJson.content[0].content.map((node) => node.attrs.alt)).toEqual(["B", "A"]);
+      expect(galleryMemo.contentMarkdown).not.toContain("edgeever:merge-divider");
+
+      const mixed = await mergeMemosRecord(database, seed.workspace_id, { memoIds: [galleryMemo.id, "memo_photo_text"] }, actor, "owner");
+      expect(mixed.contentJson.content.map((node) => node.type)).toEqual([
+        "edgeeverImageGallery", "edgeeverMergeDivider", "paragraph", "image", "paragraph",
+      ]);
+      expect(mixed.contentJson.content[2].content[0].text).toBe("Before");
+      expect(mixed.contentJson.content[4].content[0].text).toBe("After");
+    } finally {
+      sqlite.close();
+    }
   });
 
   test("reuses a matching live edit session without another insert", async () => {
@@ -317,6 +353,28 @@ describe("database write optimizations", () => {
     const changesAfterRepair = sqlite.query("SELECT total_changes() AS count").get().count;
     expect((await request()).status).toBe(200);
     expect(sqlite.query("SELECT total_changes() AS count").get().count).toBe(changesAfterRepair);
+    sqlite.close();
+  });
+
+  test("reseeds the demo after a reset on shared table storage", async () => {
+    const { database, sqlite } = createDatabase();
+    const env = {
+      storage: { db: database, resources: { put: async () => {}, delete: async () => {} } },
+      EDGE_EVER_ALLOW_UNAUTHENTICATED: "true",
+      EDGE_EVER_DEMO_MODE: "true",
+    };
+    const request = (path, method = "GET") => fetchEdgeEverApp(
+      new Request(`https://notes.example.com/api/v1/${path}`, { method }), env, executionContext,
+    );
+    expect((await request("notebooks")).status).toBe(200);
+    const migration = new SharedTableMigration(database);
+    await migration.start();
+    while ((await migration.advance()).phase !== "ready") {}
+    await migration.activate();
+    expect((await request("demo/reset", "POST")).status).toBe(200);
+    const detail = await (await request("memos/memo_demo_table")).json();
+    expect(detail.memo.sharedTableRevision).toBe(1);
+    expect(detail.memo.tablePreview.recordCount).toBeGreaterThan(0);
     sqlite.close();
   });
 

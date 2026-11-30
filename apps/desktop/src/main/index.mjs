@@ -1,8 +1,7 @@
 import { app, autoUpdater as nativeAutoUpdater, Notification, BrowserWindow, Menu, Tray, globalShortcut, nativeImage, ipcMain, session, net, protocol, shell, dialog, safeStorage, clipboard, ClipboardItem, powerMonitor, desktopCapturer, screen, utilityProcess } from "electron";
-import { createReadStream, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { appendFile, mkdir, open, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { Readable } from "node:stream";
 import { execFile, spawn } from "node:child_process";
 import { backgroundNodeExecutable } from "./background-node.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -13,12 +12,19 @@ import { createBackupWorkerFactory } from "./backup-worker.mjs";
 import { registerBackupIpc } from "./backup-ipc.mjs";
 import { SidecarRpcClient } from "./rpc.mjs";
 import { instanceOrigin, decodeSessionCredential, credentialForUrl, writeSessionCredential, clearInstanceSessionCookie } from "./session-credential.mjs";
+import { uploadAttachmentSnapshot } from "./attachment-upload.mjs";
 import { resourceRequestHeaders } from "./resource-request.mjs";
-import { createResourceProtocolHandler } from "./resource-protocol.mjs";
-import { downloadContentDispositionFromRequest, isSafeResourceId, resourceIdFromRequest, resourceResponseHeaders } from "./resource-url.mjs";
+import { createResourceCacheWrites, createResourceProtocolHandler, createStagedResourceProtocolHandler } from "./resource-protocol.mjs";
+import { isSafeResourceId, resourceIdFromRequest } from "./resource-url.mjs";
 import { isSupportedAssociatedFile } from "./file-association.mjs";
 import { createWeChatShareController } from "./wechat-share-import.mjs";
-import { enableMacShareExtension } from "./share-extension-registration.mjs";
+import {
+  claimMacShareExtensionSetup,
+  hasMacShareExtension,
+  macShareExtensionSettingsUrl,
+  macShareExtensionStatus,
+  registerMacShareExtension,
+} from "./share-extension-registration.mjs";
 import { registerWindowsShareMenu, shareFilePathsFromCommandLine } from "./windows-share-menu.mjs";
 import { accountDataDirectory, accountScopeKey } from "./account-scope.mjs";
 import { rotateDiagnosticLog } from "./diagnostic-log.mjs";
@@ -72,7 +78,7 @@ import { testPicGoConnection, createPicGoUploadQueue, uploadPicGoImage } from ".
 import { listImgBedChannels, testImgBedConnection, uploadImgBedImage } from "./imgbed.mjs";
 import { createPluginPublicNetworkRuntime } from "./plugin-public-network.mjs";
 import { createAiDirectRuntime } from "./ai-direct.mjs";
-import { createAcpPathStore, validateTrustedAcpPath } from "./acp-path-store.mjs";
+import { chooseTrustedAcpPath, createAcpPathStore, validateTrustedAcpPath } from "./acp-path-store.mjs";
 import { createAcpHostRuntime, registerAcpIpc } from "./acp-host.mjs";
 import { shouldQuitAfterAllWindowsClosed } from "./window-lifecycle.mjs";
 import { createNoteWindowController, isValidNoteWindowMemoId, noteWindowUrl } from "./note-windows.mjs";
@@ -1024,7 +1030,9 @@ const createTray = () => {
   tray.on("double-click", () => showWindow(mainWindow));
 };
 
+const resourceCacheWrites = createResourceCacheWrites();
 const handleResourceProtocolRequest = createResourceProtocolHandler({
+  cacheWrites: resourceCacheWrites,
   getDirectory: resourceCacheDirectory,
   getIntegrity: resourceId => sidecar?.request("resource.integrity", { resourceId }),
   getApiBaseUrl: () => configuredApiBaseUrl,
@@ -1037,34 +1045,11 @@ const handleResourceProtocolRequest = createResourceProtocolHandler({
   onError: (resourceId, error) => writeDiagnostic("resource.cache-failed", { resourceId, message: error.message }),
 });
 
-const handleStagedResourceProtocolRequest = async (request, assertCurrent = () => {}) => {
-  assertCurrent();
-  const stagedId = resourceIdFromRequest(request.url);
-  if (!stagedId) return new Response("Invalid staged resource", { status: 400 });
-
-  const directory = stagedResourceDirectory();
-  try {
-    const metadata = await readStagedResourceMetadata(directory, stagedId);
-    const path = join(directory, `${stagedId}.bin`);
-    const size = await stat(path).then((details) => details.size).catch(() => null);
-    if (size === null && isSafeResourceId(metadata.resourceId)) {
-      const target = new URL(`edgeever-resource://resource/${encodeURIComponent(metadata.resourceId)}`);
-      target.search = new URL(request.url).search;
-      assertCurrent();
-      return handleResourceProtocolRequest(new Request(target, { headers: request.headers, signal: request.signal }), assertCurrent);
-    }
-    if (size === null) throw new Error("Staged bytes are missing");
-    const stream = createReadStream(path);
-    const headers = resourceResponseHeaders(metadata.type, downloadContentDispositionFromRequest(request.url));
-    headers.set("Content-Length", String(size));
-    return new Response(Readable.toWeb(stream), {
-      headers,
-    });
-  } catch (error) {
-    void writeDiagnostic("resource.staged-read-failed", { stagedId, message: error.message });
-    return new Response("Staged resource unavailable", { status: 404 });
-  }
-};
+const handleStagedResourceProtocolRequest = createStagedResourceProtocolHandler({
+  getDirectory: stagedResourceDirectory,
+  readUploadedResource: handleResourceProtocolRequest,
+  onError: (stagedId, error) => writeDiagnostic("resource.staged-read-failed", { stagedId, message: error.message }),
+});
 
 const registerResourceProtocol = () => {
   protocol.handle("edgeever-resource", (request) => handleResourceProtocolRequest(request));
@@ -1897,11 +1882,13 @@ const startApplication = async () => {
   ipcMain.on("desktop:ai-direct-cancel", (event, requestId) => {
     if (isAppRendererSender(event) && typeof requestId === "string") aiDirect.cancel(requestId);
   });
+  const acpPathStore = createAcpPathStore(join(app.getPath("userData"), "acp-adapters", "chosen-path.json"));
   const acpRuntime = registerAcpIpc(ipcMain, createAcpHostRuntime({
     executablePath: backgroundNodeExecutable(process.execPath),
     mcpExecutablePath: backgroundNodeExecutable(process.execPath),
     adapterStore: join(app.getPath("userData"), "acp-adapters"),
     adapterFetchImpl: (url, init) => net.fetch(url, { ...init, credentials: "omit" }),
+    getAntigravityMode: async () => (await acpPathStore.getEntry()).mode,
     onUpdateDiagnostic: (details) => { void writeDiagnostic("acp.adapter-update-failed", details); },
     onDiagnostic: (details) => { void writeDiagnostic("acp.adapter-stderr", details); },
     onProcessDiagnostic: ({ event, ...details }) => { void writeDiagnostic(`acp.adapter-${event}`, details); },
@@ -1926,13 +1913,13 @@ const startApplication = async () => {
     },
   }), {
     allowInstall: (sender, event) => sender === mainWindow?.webContents && event?.senderFrame === sender.mainFrame,
-    adapterPathStore: createAcpPathStore(join(app.getPath("userData"), "acp-adapters", "chosen-path.json")),
+    adapterPathStore: acpPathStore,
     validateAdapterPath: (filename) => validateTrustedAcpPath(filename, { excludedRoot: app.getPath("userData") }),
-    chooseAdapterPath: async () => {
-      const selection = await dialog.showOpenDialog(mainWindow, { properties: ["openFile"], title: desktopDialogCopy(app.getLocale()).chooseAcpExecutable });
-      if (selection.canceled || !selection.filePaths[0]) return null;
-      return validateTrustedAcpPath(selection.filePaths[0], { excludedRoot: app.getPath("userData") });
-    },
+    chooseAdapterPath: () => chooseTrustedAcpPath({
+      showOpenDialog: (options) => dialog.showOpenDialog(mainWindow, options),
+      title: desktopDialogCopy(app.getLocale()).chooseAcpExecutable,
+      excludedRoot: app.getPath("userData"),
+    }),
   });
   releaseDesktopAcpSessions = () => acpRuntime.releaseWarmSessions();
   await acpRuntime.pruneAdapters().catch(() => {});
@@ -2138,13 +2125,16 @@ const startApplication = async () => {
     }
   };
   const attachmentScope = () => JSON.stringify([configuredApiBaseUrl, activeAccountId, desktopSessionToken]);
-  const requestAttachment = async (path, init, assertCurrent) => {
+  const requestAttachment = async (path, init, assertCurrent, progress) => {
     assertCurrent();
     const url = `${configuredApiBaseUrl}/api/v1${path}`;
     const token = credentialForUrl(desktopSessionToken, desktopSessionTokenOrigin, url);
     const cookies = await session.defaultSession.cookies.get({ url });
     assertCurrent();
-    const response = await net.fetch(url, { ...init, headers: resourceRequestHeaders({ cookies, sessionToken: token }), redirect: "error" });
+    const headers = resourceRequestHeaders({ cookies, sessionToken: token });
+    const response = init.method === "PUT"
+      ? await uploadAttachmentSnapshot(net, url, { ...init, headers }, progress)
+      : await net.fetch(url, { ...init, headers, redirect: "error" });
     try { assertCurrent(); } catch (error) { await response.body?.cancel(); throw error; }
     return response;
   };
@@ -2163,11 +2153,14 @@ const startApplication = async () => {
       assertCurrent();
       const directory = resourceCacheDirectory();
       const currentSidecar = sidecar;
-      await mkdir(directory, { recursive: true, mode: 0o700 });
-      await restrictDirectory(directory);
-      assertCurrent();
-      await writeAttachmentFile(join(directory, `${resource.id}.bin`), bytes);
-      await writeAttachmentFile(join(directory, `${resource.id}.json`), JSON.stringify({ contentType: resource.mimeType, byteSize: resource.byteSize, sha256: resource.sha256 }));
+      const bytesPath = join(directory, `${resource.id}.bin`);
+      await resourceCacheWrites.replace(bytesPath, async () => {
+        await mkdir(directory, { recursive: true, mode: 0o700 });
+        await restrictDirectory(directory);
+        assertCurrent();
+        await writeAttachmentFile(bytesPath, bytes);
+        await writeAttachmentFile(join(directory, `${resource.id}.json`), JSON.stringify({ contentType: resource.mimeType, byteSize: resource.byteSize, sha256: resource.sha256 }));
+      });
       assertCurrent();
       if (!currentSidecar) throw new Error("Sidecar unavailable");
       await currentSidecar.request("resource.cache", { resource });
@@ -2338,6 +2331,33 @@ const startApplication = async () => {
     await wechatShare().finish(importId, success === true);
   });
   ipcMain.handle("desktop:retry-wechat-import", (_event, importId) => wechatShare().retry(importId));
+  const macShareExtension = {
+    platform: process.platform,
+    packaged: app.isPackaged,
+    executablePath: process.execPath,
+    exists: existsSync,
+    execFile,
+  };
+  ipcMain.handle("desktop:wechat-share-extension-status", (event) => {
+    if (!isAppRendererSender(event)) return "unavailable";
+    return macShareExtensionStatus(macShareExtension);
+  });
+  ipcMain.handle("desktop:claim-wechat-share-setup", async (event) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) return false;
+    const window = mainWindow;
+    if (!window.isFocused()) return false;
+    await macShareExtensionRegistration;
+    return claimMacShareExtensionSetup(macShareExtension, {
+      markerPath: join(app.getPath("userData"), "wechat-share-setup-shown"),
+      writeFile,
+      canShow: () => !window.isDestroyed() && window.isFocused(),
+    });
+  });
+  ipcMain.handle("desktop:open-wechat-share-settings", async (event) => {
+    if (!isAppRendererSender(event) || !hasMacShareExtension(macShareExtension)) return false;
+    await shell.openExternal(macShareExtensionSettingsUrl(process.getSystemVersion()));
+    return true;
+  });
   ipcMain.handle("desktop:remove-staged-resource", async (_event, id) => {
     if (!isSafeResourceId(id)) throw new Error("Invalid staged resource id");
     const directory = stagedResourceDirectory();
@@ -2350,25 +2370,19 @@ const startApplication = async () => {
     ]);
   });
 
+  const macShareExtensionRegistration = registerMacShareExtension(macShareExtension).then((registered) => {
+    if (registered) void writeDiagnostic("share-extension.registered");
+  }).catch((error) => {
+    void writeDiagnostic("share-extension.register-failed", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  });
   await createWindow({ show: !startHidden });
   // Inspecting and ejecting mounted disk images invokes macOS command-line
   // tools and may take several seconds. Keep that maintenance off the
   // user-visible critical path so the first installed launch opens promptly.
   await ejectMountedMacInstallers();
   await confirmMacInstallation();
-  void enableMacShareExtension({
-    platform: process.platform,
-    packaged: app.isPackaged,
-    executablePath: process.execPath,
-    exists: existsSync,
-    execFile,
-  }).then((result) => {
-    if (result.enabled) void writeDiagnostic("share-extension.enabled");
-  }).catch((error) => {
-    void writeDiagnostic("share-extension.enable-failed", {
-      message: error instanceof Error ? error.message : String(error),
-    });
-  });
   void registerWindowsShareMenu({
     platform: process.platform,
     packaged: app.isPackaged,

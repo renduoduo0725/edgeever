@@ -80,7 +80,9 @@ contextBridge.exposeInMainWorld("edgeeverDesktop", Object.freeze({
     return () => ipcRenderer.removeListener("desktop:ai-direct-chunk", listener);
   },
   listAcpAdapters: () => ipcRenderer.invoke("desktop:acp-list"),
+  setAcpAdapterMode: (mode) => ipcRenderer.invoke("desktop:acp-set-mode", "antigravity", mode),
   chooseAcpAdapterPath: () => ipcRenderer.invoke("desktop:acp-choose-path", "antigravity"),
+  clearAcpAdapterPath: () => ipcRenderer.invoke("desktop:acp-clear-path", "antigravity"),
   probeAcpAdapter: (input) => ipcRenderer.invoke("desktop:acp-probe", input),
   installAcpAdapter: (id) => ipcRenderer.invoke("desktop:acp-install", id),
   authenticateAcpAdapter: (input) => ipcRenderer.invoke("desktop:acp-authenticate", input),
@@ -206,6 +208,14 @@ contextBridge.exposeInMainWorld("edgeeverDesktop", Object.freeze({
   })),
   finishWeChatImport: (importId, success) => ipcRenderer.invoke("desktop:finish-wechat-import", importId, success),
   retryWeChatImport: (importId) => ipcRenderer.invoke("desktop:retry-wechat-import", importId),
+  ...(process.platform === "darwin" && {
+    wechatShareExtensionStatus: () => ipcRenderer.invoke("desktop:wechat-share-extension-status"),
+    claimWeChatShareSetup: () => ipcRenderer.invoke("desktop:claim-wechat-share-setup"),
+    openWeChatShareSettings: () => {
+      if (!navigator.userActivation?.isActive) return Promise.resolve(false);
+      return ipcRenderer.invoke("desktop:open-wechat-share-settings");
+    },
+  }),
   onImportWeChatChat: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on("desktop:import-wechat-chat", listener);
