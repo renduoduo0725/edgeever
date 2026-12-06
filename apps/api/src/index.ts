@@ -110,6 +110,7 @@ import { registerSyncRoutes } from "./sync-routes";
 import { registerSharedTableRoutes } from "./shared-table-routes";
 import { registerMemoRoutes } from "./memo-routes";
 import { registerScheduledTaskRoutes } from "./scheduled-task-routes";
+import { registerConnectorRoutes } from "./connector-routes";
 import { registerWorkspaceExtensionRoutes } from "./workspace-extension-routes";
 import { registerBackupRoutes } from "./backup-routes";
 import { registerMcpRoutes } from "./mcp-routes";
@@ -140,6 +141,7 @@ import { registerNotebookShareRoutes, registerPublicNotebookShareRoutes } from "
 import { isNotebookSitePagePath, renderNotebookSitePage } from "./notebook-site-page";
 import { isPublicMemoSharePagePath, renderPublicMemoSharePage } from "./share-page";
 import { registerMemoShareRoutes, registerPublicShareRoutes } from "./share-routes";
+import { registerInternalShareRoutes } from "./internal-share-routes";
 import { registerPublicTableFormRoutes, registerTableFormRoutes } from "./table-form-routes";
 import { registerPublicPendingResourceRoutes } from "./pending-resource-routes";
 import {
@@ -421,8 +423,10 @@ registerTagRoutes(app);
 registerPosterRenderRoutes(app);
 registerPluginDistributionRoutes(app);
 registerScheduledTaskRoutes(app);
+registerConnectorRoutes(app, { isDemoMode: (...args) => isDemoMode(...args) });
 registerWorkspaceExtensionRoutes(app, { isDemoMode: (...args) => isDemoMode(...args) });
 registerMemoShareRoutes(app, { isDemoMode: (...args) => isDemoMode(...args) });
+registerInternalShareRoutes(app);
 registerNotebookShareRoutes(app);
 registerTableFormRoutes(app);
 registerTemplateRoutes(app, {

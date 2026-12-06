@@ -9,6 +9,7 @@ import {
   Keyboard,
   KeyRound,
   LayoutTemplate,
+  Plug,
   Share2,
   Shield,
   SlidersHorizontal,
@@ -48,6 +49,7 @@ const ShareManagementCard = lazy(() => import("./settings/ShareManagementCard").
 const ThirdPartyImportCard = lazy(() => import("./settings/ThirdPartyImportCard").then((module) => ({ default: module.ThirdPartyImportCard })));
 const SystemInfoPanel = lazy(() => import("./settings/SystemInfoPanel").then((module) => ({ default: module.SystemInfoPanel })));
 const McpConfigCard = lazy(() => import("./settings/McpConfigCard").then((module) => ({ default: module.McpConfigCard })));
+const ConnectorsCard = lazy(() => import("./settings/ConnectorsCard").then((module) => ({ default: module.ConnectorsCard })));
 const AiSpaceShortcutSettingsItem = lazy(() => import("./settings/AiSpaceShortcutSettingsItem").then((module) => ({ default: module.AiSpaceShortcutSettingsItem })));
 const ShortcutSettingsItem = lazy(() => import("./settings/ShortcutSettingsItem").then((module) => ({ default: module.ShortcutSettingsItem })));
 const PasswordCard = lazy(() => import("./settings/PasswordCard").then((module) => ({ default: module.PasswordCard })));
@@ -99,7 +101,7 @@ const SettingsLoadingFallback = () => {
   return <div role="status" className="p-6 text-sm text-slate-500">{t("workspace.loading.settings")}</div>;
 };
 
-type TabKey = "general" | "reading" | "editing" | "shortcuts" | "users" | "data" | "ai" | "mcp" | "speech" | "sharing" | "advanced" | "account" | "system";
+type TabKey = "general" | "reading" | "editing" | "shortcuts" | "users" | "data" | "ai" | "mcp" | "connectors" | "speech" | "sharing" | "advanced" | "account" | "system";
 
 interface TabItem {
   key: TabKey;
@@ -168,6 +170,12 @@ export const SettingsPane = ({
       key: "mcp",
       label: t("settings.tabs.mcp"),
       icon: KeyRound,
+    },
+    {
+      key: "connectors",
+      label: t("connectors.tabLabel"),
+      icon: Plug,
+      badge: "Beta",
     },
     {
       key: "speech",
@@ -330,6 +338,13 @@ export const SettingsPane = ({
             <McpConfigCard />
           </SettingsGroup>
         );
+      case "connectors":
+        return (
+          <ConnectorsCard
+            demoMode={demoMode}
+            onImported={refreshWorkspaceAfterImport}
+          />
+        );
       case "advanced":
         return (
           <SettingsGroup>
@@ -410,10 +425,10 @@ export const SettingsPane = ({
                   {item.badge ? (
                     <span
                       className={cn(
-                        "rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none",
+                        "rounded-full px-1.5 py-0.5 text-[10px] font-normal leading-none tracking-wide",
                         isSelected
-                          ? "bg-slate-200 text-slate-950"
-                          : "bg-slate-200/80 text-slate-600"
+                          ? "bg-slate-200/70 text-slate-500"
+                          : "bg-slate-200/50 text-slate-400"
                       )}
                     >
                       {item.badge}

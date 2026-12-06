@@ -31,6 +31,7 @@ import {
   FileText,
   PenTool,
   Workflow,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -50,7 +51,6 @@ import { formatTransferBytes } from "@/lib/desktop-resources";
 import type { StagedUploadProgress } from "@/lib/desktop-sync";
 import { cn } from "@/lib/utils";
 import { useShowDescendantNotesPreference } from "@/lib/descendant-notes-preference";
-import { BETA_BADGE_CLASSNAME } from "@/lib/workspace-ui";
 import type { Notebook, AuthUser, NoteCreateKind } from "@edgeever/shared";
 import type { NotebookDropPosition, NotebookSortMode } from "@/lib/app-helpers";
 import type { SyncQueueSummary } from "@/lib/sync-queue";
@@ -354,7 +354,6 @@ const CreateMemoTypeItems = ({
       <DropdownMenuItem className="gap-2 text-xs leading-5" onSelect={() => onCreateMemo("whiteboard")}>
         <PenTool className="h-4 w-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate">{t("whiteboard.menuLabel")}</span>
-        <span className={BETA_BADGE_CLASSNAME}>Beta</span>
       </DropdownMenuItem>
       <DropdownMenuItem className="gap-2 text-xs leading-5" onSelect={() => onCreateMemo("table")}>
         <Table2 className="h-4 w-4 shrink-0" />
@@ -560,6 +559,8 @@ export const NotebookPane = ({
   onMoveNotebook,
   onMoveMemos,
   onBackToList,
+  onOpenSharedWithMe,
+  showSharedWithMe = false,
   onOpenTags,
   onOpenAssets,
   onOpenTemplates,
@@ -596,6 +597,8 @@ export const NotebookPane = ({
   onMoveNotebook: (notebookId: string, targetNotebookId: string, position: NotebookDropPosition) => void;
   onMoveMemos: (memoIds: string[], targetNotebookId: string) => void;
   onBackToList: () => void;
+  onOpenSharedWithMe?: () => void;
+  showSharedWithMe?: boolean;
   onOpenTags: () => void;
   onOpenAssets: () => void;
   onOpenTemplates: () => void;
@@ -878,6 +881,14 @@ export const NotebookPane = ({
             label={t("notebookPane.allMemos")}
             onClick={onBackToList}
           />
+          {showSharedWithMe && onOpenSharedWithMe ? (
+            <SidebarNavButton
+              active={view === "shared"}
+              icon={<Users className="h-4 w-4" />}
+              label={t("notebookPane.sharedWithMe")}
+              onClick={onOpenSharedWithMe}
+            />
+          ) : null}
           {(demoMode || (import.meta.env.DEV && typeof __EDGEEVER_DEVELOPMENT_PROFILE__ !== "undefined" && __EDGEEVER_DEVELOPMENT_PROFILE__ === "local")) && onResetDemo && (
             <SidebarNavButton
               tone="warning"
@@ -1022,6 +1033,14 @@ export const NotebookPane = ({
                 label={t("notebookPane.allMemos")}
                 onClick={onBackToList}
               />
+              {showSharedWithMe && onOpenSharedWithMe ? (
+                <SidebarRailButton
+                  active={view === "shared"}
+                  icon={<Users className="h-4 w-4" />}
+                  label={t("notebookPane.sharedWithMe")}
+                  onClick={onOpenSharedWithMe}
+                />
+              ) : null}
               <SidebarRailButton
                 active={view === "notebook" && selectedNotebookId !== null}
                 icon={<NotebookIcon className="h-4 w-4" />}
