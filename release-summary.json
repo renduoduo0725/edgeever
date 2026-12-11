@@ -1,32 +1,38 @@
 {
-  "version": "2.47.0",
+  "version": "2.52.0",
   "changes": {
     "en-US": [
-      "Added OpenCode as a built-in local ACP agent on desktop with cross-platform executable discovery across common installation methods and EdgeEver note-access MCP integration. Thanks to @springeye (#976).",
-      "Remember sort preferences per notebook on the current client and order numbered note titles naturally across numeric sections (such as 1.2 before 1.10) and common Chinese numerals; after applying database migrations through 0114, existing notes backfill the natural title index automatically in the background. Thanks to @sivdead (#1010).",
-      "Added a 'Wide content' reading toggle on public share pages and public notebook sites to expand note body width across the available space between navigation rails on wide screens or zoomed-out views. Thanks to @sivdead (#1009).",
-      "Added an 'Open with' action for mobile note attachments to open cached files such as large PDFs directly in external system readers and apps.",
-      "Surface sanitized AI gateway error reasons instead of bare HTTP status codes across model discovery, connection checks, direct generation, AI sidebar chat diagnostics, and speech transcription. Thanks to @springeye (#1013).",
-      "Fixed mobile note creation losing or delaying shared and newly uploaded images or attachments by persisting materialized notes immediately with automatic save status feedback and background recovery.",
-      "Fixed authentication bookkeeping timestamp updates failing entire requests with HTTP 500 when database writes are rejected (such as when D1 free-tier daily row-write quota is exhausted). Thanks to @solider245 (#1007)."
+      "Render standalone note links as visual reference cards in the editor, with automatic target validity checks on insertion and load.",
+      "Added multi-select mode and batch delete to the attachment manager, including select-all for the current filter and clear completion feedback.",
+      "Added a startup default notebook setting in General settings on Web, desktop, and Android to open All Notes, the last opened notebook, or a specific notebook. Thanks to @sivdead (#1022).",
+      "Preserved leading indentation when pressing Enter inside code blocks for smoother multi-line code editing.",
+      "Fixed whiteboard saves creating redundant whiteboard.excalidraw files in the attachment manager by hiding internal snapshots and pruning unreferenced history.",
+      "Fixed desktop TODO Reminders reading stale IndexedDB caches instead of the desktop SQLite database, restoring full task lists and completion toggles.",
+      "Improved poster preview image rendering to save crisp previews up to 1920px on the longest edge while staying within the 4 MiB size limit.",
+      "Fixed Antigravity ACP login timeouts on Linux GNOME desktops by forwarding GNOME manual system proxy settings. Thanks to @renduoduo0725 (#1032).",
+      "Fixed a visual focus artifact on the left edge of the rounded note title input."
     ],
     "zh-CN": [
-      "桌面端新增内置本地 ACP Agent「OpenCode」，支持自动识别各平台常见安装路径并为会话接入 EdgeEver 笔记访问能力。感谢 @springeye（#976）。",
-      "支持按笔记本独立记忆当前客户端的排序偏好，标题排序支持阿拉伯数字章节（如 1.2、1.10）与常见中文序号按数值自然排序；升级并应用截至 0114 的数据库迁移后，既有笔记会在后台自动完成排序索引回填。感谢 @sivdead（#1010）。",
-      "公开分享页与公开笔记本站点新增「加宽正文」阅读开关，开启后可在宽屏或浏览器缩小显示时充分利用两侧导航之间的阅读空间。感谢 @sivdead（#1009）。",
-      "移动端附件操作菜单新增「用其他应用打开」入口，支持复用本地缓存将大体积 PDF 等附件直接交给系统阅读器或外部应用打开。",
-      "AI 模型服务请求失败时提取并脱敏展示网关返回的具体错误原因（覆盖模型列表拉取、连通性测试、直连生成、AI 侧边栏对话与语音转写），避免仅显示裸 HTTP 状态码。感谢 @springeye（#1013）。",
-      "修复移动端新建笔记时系统分享导入或新上传的图片与附件未及时落盘的问题，上传后立即创建并自动保存笔记，同时准确展示保存状态并在切后台时兜底恢复资源引用。",
-      "修复认证过程中刷新令牌或会话最近使用时间写入失败（如 D1 免费版每日写入配额耗尽）时导致只读等正常请求返回 500 错误的问题。感谢 @solider245（#1007）。"
+      "编辑器支持将独立成行的笔记链接渲染为可视化引用卡片，并在插入与加载时自动校验目标笔记的有效性。",
+      "附件管理新增多选模式与批量删除功能，支持全选当前筛选结果并在删除后给出清晰的状态反馈。",
+      "Web、桌面端和 Android 的「设置 → 常规」新增启动默认笔记本选项，支持默认打开全部笔记、上次打开的笔记本或指定笔记本。感谢 @sivdead（#1022）。",
+      "代码块编辑支持按回车自动延续上一行的前导缩进，提升多行代码输入体验。",
+      "修复白板保存产生大量重复 whiteboard.excalidraw 并在附件管理中刷屏的问题，隐藏白板内部快照并自动清理未引用的旧快照。",
+      "修复桌面端「待办提醒」误读陈旧 IndexedDB 缓存导致待办数量不完整且无法勾选完成的问题，改为直接扫描桌面端 SQLite 笔记库。",
+      "优化海报预览图保存策略，在不超过 4 MiB 体积上限的前提下优先生成最高 1920px 的高清预览图。",
+      "修复 Linux GNOME 桌面环境下 Antigravity ACP 无法读取系统手动代理配置导致登录超时的问题。感谢 @renduoduo0725（#1032）。",
+      "修复点击笔记标题栏聚焦时圆角左侧出现黑色竖条伪影的样式问题。"
     ],
     "ja": [
-      "デスクトップ版に組み込みのローカル ACP エージェントとして「OpenCode」を追加し、主要なインストール経路の自動検出と EdgeEver ノートアクセス連携に対応しました。@springeye（#976）に感謝します。",
-      "現在のクライアントでノートブックごとに並び順設定を記憶できるようになり、番号付きタイトル（1.2 と 1.10 などの章番号や一般的な漢数字の序数）の自然順ソートに対応しました（0114 までのデータベースマイグレーション適用後、既存ノートの索引はバックグラウンドで自動構築されます）。@sivdead（#1010）に感謝します。",
-      "公開共有ページと公開ノートブックサイトに「本文を広げる」表示切り替えを追加し、ワイド画面や縮小表示時にナビゲーション間のスペースを広く使えるようにしました。@sivdead（#1009）に感謝します。",
-      "モバイル版の添付ファイル操作メニューに「他のアプリで開く」を追加し、大容量 PDF などのキャッシュ済みファイルを外部リーダーやシステムアプリで直接開けるようにしました。",
-      "AI プロバイダーのリクエスト失敗時に HTTP ステータスコードだけでなく、ゲートウェイから返されたエラー理由を機密情報を伏せた上で表示するようにしました（モデル一覧取得・接続テスト・直接生成・AI サイドバーチャット・音声文字起こしに対応）。@springeye（#1013）に感謝します。",
-      "モバイル版での新規ノート作成時に共有インポートや新規アップロードした画像・添付ファイルが即時保存されない問題を修正し、アップロード完了後の即時保存・保存ステータス表示・バックグラウンド切り替え時の参照保護に対応しました。",
-      "認証時の最終使用日時更新の書き込みが失敗した際（D1 無料枠の日次書き込み上限到達時など）に、読み取り専用を含むリクエスト全体が HTTP 500 エラーになる問題を修正しました。@solider245（#1007）に感謝します。"
+      "エディターで独立した行のノートリンクを視覚的な参照カードとして表示し、挿入時および読み込み時にリンク先の有効性を自動検証するようになりました。",
+      "添付ファイル管理に複数選択モードと一括削除機能を追加し、現在のフィルター結果の全選択や明確な完了フィードバックに対応しました。",
+      "Web・デスクトップ・Android の一般設定に起動時のデフォルトノートブック設定を追加し、すべてのノート・前回開いたノートブック・指定ノートブックから選べるようになりました。@sivdead（#1022）に感謝します。",
+      "コードブロック内で Enter キーを押した際に前の行のインデントを自動で引き継ぐようになり、複数行コードの編集が快適になりました。",
+      "ホワイトボードの保存時に重複した whiteboard.excalidraw が添付ファイル管理に表示される問題を修正し、内部スナップショットの非表示化と未参照履歴の自動クリーンアップに対応しました。",
+      "デスクトップ版の TODO リマインダーが古い IndexedDB キャッシュを参照して件数不足や完了チェック不可になる問題を修正し、SQLite データベースを直接スキャンするようにしました。",
+      "ポスターのプレビュー画像保存処理を改善し、4 MiB の上限内で長辺最大 1920px の高解像度プレビューを優先生成するようにしました。",
+      "Linux GNOME デスクトップ環境で GNOME の手動システムプロキシ設定を Antigravity ACP に引き継ぐようにし、ログインタイムアウトを修正しました。@renduoduo0725（#1032）に感謝します。",
+      "ノートタイトル欄にフォーカスした際、角丸の左端に黒い縦線が表示される表示崩れを修正しました。"
     ]
   }
 }

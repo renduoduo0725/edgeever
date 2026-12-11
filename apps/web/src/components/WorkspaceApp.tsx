@@ -1,6 +1,8 @@
 import { DeferredToolLoading } from "./DeferredToolLoading";
 import { DesktopAttachmentWritebacks } from "./attachments/DesktopAttachmentWritebacks";
 import { useNoteImport } from "@/lib/note-import/use-note-import";
+import { getRecentNotebookUpdate, getStartupNotebookTarget, resolveStartupNotebook, type StartupNotebookPreference } from "@edgeever/shared";
+import { readStartupNotebookState, rememberWorkspaceNotebook, saveStartupNotebookPreference } from "@/lib/startup-notebook-preference";
 import type { NotebookUpdateInput } from "@edgeever/shared";
 import { startPosterClientRenderer } from "@/lib/poster-client-render";
 import {
@@ -18,7 +20,8 @@ import {
 } from "react";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { PluginPanelOpenOptions } from "@edgeever/plugin-api";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Bell, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
 import * as m from "motion/react-m";
 import { MemoListPane, MemoSelectionActionBar } from "./MemoListPane";
@@ -112,7 +115,18 @@ import {
 } from "@/lib/local-mirror";
 import { getPersistentDataScopeOrigin } from "@/lib/app-page-path";
 import { createRepository } from "@/lib/repository";
-import { notifyRepositoryMutation } from "@/lib/repository-events";
+import { notifyRepositoryMutation, subscribeRepositoryMutations } from "@/lib/repository-events";
+import { classifyTodoStatus, type TodoItemRecord } from "@edgeever/shared/todo-reminders";
+import { applyMemoMutationToTodoCache, getCachedTodoItems, refreshTodoIndex, toggleTodoChecked } from "@/lib/todo-index";
+import {
+  clearTodoSnooze,
+  collectDueTodoReminders,
+  markTodoReminderFired,
+  readFiredTodoReminders,
+  readTodoSnoozes,
+  snoozeTodoReminder,
+  type DueTodoReminderTrigger,
+} from "@/lib/todo-reminders-runtime";
 import { NOTEBOOK_LIST_REFRESHED_EVENT, type NotebookListRefresh } from "@/lib/sync-events";
 import {
   refreshWorkspaceData,
@@ -177,6 +191,7 @@ const EvernoteImportGuidePane = lazy(() =>
   import("./EvernoteImportGuidePane").then((module) => ({ default: module.EvernoteImportGuidePane }))
 );
 const TagsPane = lazy(() => import("./TagsPane").then((module) => ({ default: module.TagsPane })));
+const TodosPane = lazy(() => import("./TodosPane").then((module) => ({ default: module.TodosPane })));
 const TemplatesPane = lazy(() => import("./TemplatesPane").then((module) => ({ default: module.TemplatesPane })));
 const AiPromptsPane = lazy(() => import("./AiPromptsPane").then((module) => ({ default: module.AiPromptsPane })));
 const ExecutionCenterPane = lazy(() =>
@@ -218,6 +233,18 @@ export const WorkspaceApp = ({
     () => createLocalDataScope(getPersistentDataScopeOrigin(window.location.origin), user?.id),
     [user?.id]
   );
+  const preferenceScope = createLocalDataScope(
+    getConfiguredDesktopApiBaseUrl() || window.location.origin,
+    user?.id,
+  );
+  const [startupNotebookState] = useState(() => readStartupNotebookState(preferenceScope));
+  const [startupNotebookPreference, setStartupNotebookPreference] = useState(startupNotebookState.preference);
+  const [startupNotebookSaveFailed, setStartupNotebookSaveFailed] = useState(false);
+  const updateStartupNotebookPreference = (preference: StartupNotebookPreference) => {
+    const saved = saveStartupNotebookPreference(preferenceScope, preference);
+    setStartupNotebookSaveFailed(!saved);
+    if (saved) setStartupNotebookPreference(preference);
+  };
   const repository = useMemo(() => createRepository(localDataScope), [localDataScope]);
   const isInitialSettingsRoute = route.isSettings;
   const isInitialPluginsRoute = route.isPlugins;
@@ -231,9 +258,14 @@ export const WorkspaceApp = ({
   );
   const [desktopWorkspaceRestore] = useState(() => (
     shouldRestoreDesktopWorkspace() && !isRendererRecoveryRequired()
-      ? readDesktopWorkspaceRestoreState()
+      ? readDesktopWorkspaceRestoreState(undefined, preferenceScope)
       : null
   ));
+  const [startupNotebookTarget, setStartupNotebookTarget] = useState(() =>
+    desktopWorkspaceRestore || isTrashRoute || isInitialMobileEditorReturn || rendererRecoveryMode
+      ? null
+      : getStartupNotebookTarget(startupNotebookState.preference, startupNotebookState.recent)
+  );
   const [activePane, setActivePane] = useState<Pane>(() => ((isInitialSettingsRoute || isInitialPluginsRoute || isInitialTemplatesRoute || isInitialAiPromptsRoute || isInitialExecutionCenterRoute) && !isInitialMobileEditorReturn ? "editor" : "memos"));
   const [memoView, setMemoView] = useState<MemoView>(() => (
     isTrashRoute ? "trash" : desktopWorkspaceRestore?.memoView ?? "notebook"
@@ -255,18 +287,18 @@ export const WorkspaceApp = ({
     setSelectionMoveTargetNotebookId,
   } = useWorkspaceSelection(desktopWorkspaceRestore);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const demoNotebookAutoSelectionHandledRef = useRef(false);
+  const demoNotebookAutoSelectionHandledRef = useRef(startupNotebookState.preference.mode !== "all");
   const [createdMemoEditId, setCreatedMemoEditId] = useState<string | null>(null);
   const pendingCreatedMemoIdRef = useRef<string | null>(null);
   const pendingQuickSwitcherMemoIdRef = useRef<string | null>(desktopWorkspaceRestore?.selectedMemoId ?? null); // also link/companion/plugin opens not yet in the list
   useEffect(() => {
-    if (!window.edgeeverDesktop?.isAvailable) return;
+    if (!window.edgeeverDesktop?.isAvailable || startupNotebookTarget) return;
     writeDesktopWorkspaceRestoreState({
       selectedMemoId,
       selectedNotebookId,
       memoView,
-    });
-  }, [memoView, selectedMemoId, selectedNotebookId]);
+    }, undefined, preferenceScope);
+  }, [memoView, preferenceScope, selectedMemoId, selectedNotebookId, startupNotebookTarget]);
   const creatingMemoSelectionRef = useRef(false);
   const createMemoInFlightRef = useRef(false);
   const memoDocumentActionIdRef = useRef(0);
@@ -564,7 +596,7 @@ export const WorkspaceApp = ({
     shortcutSettings,
   } = useWorkspacePreferences();
   const { noteProse, updateNoteProse } = useNoteProse({ demoMode });
-  const [rightView, setRightView] = useState<"editor" | "settings" | "plugins" | "assets" | "tags" | "templates" | "ai-prompts" | "execution-center" | "evernote-migration">(() =>
+  const [rightView, setRightView] = useState<"editor" | "settings" | "plugins" | "assets" | "tags" | "todos" | "templates" | "ai-prompts" | "execution-center" | "evernote-migration">(() =>
     isInitialSettingsRoute
       ? "settings"
       : isInitialPluginsRoute
@@ -757,7 +789,7 @@ export const WorkspaceApp = ({
 
   const notebooksQueryOptions = {
     queryKey: ["notebooks"],
-    queryFn: () => repository.listNotebooks(),
+    queryFn: () => repository.listNotebooks(startupNotebookTarget),
     networkMode: "offlineFirst" as const,
   };
   const notebooksQuery = useQuery(notebooksQueryOptions);
@@ -771,6 +803,24 @@ export const WorkspaceApp = ({
   const savedTemplates = templatesQuery.data?.templates ?? [];
 
   const notebooks = notebooksQuery.data?.notebooks ?? [];
+  useEffect(() => {
+    if (!startupNotebookTarget) return;
+    if (selectedNotebookId || selectedMemoId || pendingQuickSwitcherMemoIdRef.current || selectedTag || memoView !== "notebook") {
+      setStartupNotebookTarget(null);
+      return;
+    }
+    const target = resolveStartupNotebook(startupNotebookTarget,
+      notebooksQuery.isSuccess && !notebooksQuery.isFetching ? notebooks : undefined);
+    if (target === undefined && !notebooksQuery.isError) return;
+    setSelectedNotebookId(target ?? null);
+    setStartupNotebookTarget(null);
+  }, [memoView, notebooks, notebooksQuery.isError, notebooksQuery.isFetching, notebooksQuery.isSuccess,
+    selectedMemoId, selectedNotebookId, selectedTag, setSelectedNotebookId, startupNotebookTarget]);
+
+  useEffect(() => {
+    const recent = getRecentNotebookUpdate(memoView, selectedTag, notebooks.find(({ id }) => id === selectedNotebookId));
+    if (recent !== undefined) rememberWorkspaceNotebook(preferenceScope, recent);
+  }, [memoView, notebooks, preferenceScope, selectedNotebookId, selectedTag]);
   useEffect(() => {
     // Seeded demo notebooks exist only in Chinese and English (stored slugs/ids).
     const demoNotebook = prefersChineseContent(i18n.resolvedLanguage)
@@ -1149,6 +1199,136 @@ export const WorkspaceApp = ({
     setOnline: setIsOnline,
   });
 
+  const [todoItems, setTodoItems] = useState<TodoItemRecord[]>(() => getCachedTodoItems(localDataScope));
+  const [todoIndexLoading, setTodoIndexLoading] = useState(false);
+  const [activeReminderBanner, setActiveReminderBanner] = useState<DueTodoReminderTrigger | null>(null);
+  const [browserNotificationPermission, setBrowserNotificationPermission] = useState<NotificationPermission | null>(() =>
+    typeof Notification !== "undefined" ? Notification.permission : null,
+  );
+  const todoRefreshInFlightRef = useRef(false);
+
+  const reloadTodoItems = useCallback(async () => {
+    if (todoRefreshInFlightRef.current) return;
+    todoRefreshInFlightRef.current = true;
+    setTodoIndexLoading(true);
+    try {
+      const next = await refreshTodoIndex(repository, localDataScope);
+      setTodoItems(next);
+    } catch {
+      // Keep cached TODO items when offline or during transient RPC errors.
+    } finally {
+      todoRefreshInFlightRef.current = false;
+      setTodoIndexLoading(false);
+    }
+  }, [localDataScope, repository]);
+
+  useEffect(() => {
+    setTodoItems(getCachedTodoItems(localDataScope));
+    void reloadTodoItems();
+    const handleSyncCompleted = () => {
+      void reloadTodoItems();
+    };
+    window.addEventListener("edgeever:sync-completed", handleSyncCompleted);
+    const unsubscribe = subscribeRepositoryMutations(localDataScope, (event) => {
+      if (event.type === "workspace.synced") {
+        void reloadTodoItems();
+        return;
+      }
+      const updated = applyMemoMutationToTodoCache(localDataScope, event);
+      if (updated) {
+        setTodoItems(updated);
+      }
+      if (event.type === "note.deleted") {
+        setActiveReminderBanner((current) => (current?.item.memoId === event.noteId ? null : current));
+      } else if (event.type === "note.updated") {
+        setActiveReminderBanner((current) => {
+          if (!current || current.item.memoId !== event.note.id) return current;
+          const latest = updated?.find((entry) => entry.todoKey === current.item.todoKey);
+          return !latest || latest.checked ? null : { ...current, item: latest };
+        });
+      }
+    });
+    return () => {
+      window.removeEventListener("edgeever:sync-completed", handleSyncCompleted);
+      unsubscribe();
+    };
+  }, [localDataScope, reloadTodoItems]);
+
+  const todoCounts = useMemo(() => {
+    const nowMs = Date.now();
+    let pending = 0;
+    let overdue = 0;
+    for (const item of todoItems) {
+      const status = classifyTodoStatus(item, nowMs);
+      if (status !== "completed") pending += 1;
+      if (status === "overdue") overdue += 1;
+    }
+    return { pending, overdue };
+  }, [todoItems]);
+
+  const notebookNamesMap = useMemo(
+    () => new Map(notebooks.map((notebook) => [notebook.id, notebook.name])),
+    [notebooks],
+  );
+
+  const openReminderMemoRef = useRef<(memoId: string, notebookId: string) => void>(() => {});
+
+  useEffect(() => {
+    const checkReminders = () => {
+      const dueTriggers = collectDueTodoReminders(todoItems, {
+        nowMs: Date.now(),
+        firedRecords: readFiredTodoReminders(localDataScope),
+        snoozeRecords: readTodoSnoozes(localDataScope),
+      });
+      if (dueTriggers.length === 0) return;
+
+      for (const trigger of dueTriggers) {
+        markTodoReminderFired(localDataScope, trigger.triggerKey);
+        if (trigger.isSnoozed) clearTodoSnooze(localDataScope, trigger.item.todoKey);
+
+        const title = t("todoReminders.notificationTitle");
+        const taskLabel = trigger.item.cleanText || t("todoReminders.untitledNote");
+        const dueSuffix = trigger.item.due
+          ? t("todoReminders.notificationDueSuffix", { due: trigger.item.due.raw })
+          : "";
+        const body = `${taskLabel}${dueSuffix}`;
+
+        if (window.edgeeverDesktop?.showTodoReminder) {
+          void window.edgeeverDesktop.showTodoReminder({
+            title,
+            body,
+            memoId: trigger.item.memoId,
+          }).catch(() => {});
+        } else if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+          try {
+            const webNotification = new Notification(title, { body });
+            webNotification.onclick = () => {
+              window.focus();
+              openReminderMemoRef.current(trigger.item.memoId, trigger.item.notebookId);
+            };
+          } catch {
+            // Fall back to in-app banner below.
+          }
+        }
+      }
+
+      setActiveReminderBanner(dueTriggers[dueTriggers.length - 1] ?? null);
+    };
+
+    checkReminders();
+    const intervalId = window.setInterval(checkReminders, 30_000);
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") checkReminders();
+    };
+    window.addEventListener("focus", checkReminders);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", checkReminders);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+    };
+  }, [localDataScope, t, todoItems]);
+
   const showDescendantNotes = useShowDescendantNotesPreference();
   const previousShowDescendantNotesRef = useRef(showDescendantNotes);
   const selectedNotebookScopeIds = useMemo(
@@ -1178,7 +1358,7 @@ export const WorkspaceApp = ({
       selectedNotebookScopeIds,
       selectedTag,
     ],
-    enabled: memoView !== "shared" || (sharedWithMeAvailable && isOnline),
+    enabled: !startupNotebookTarget && (memoView !== "shared" || (sharedWithMeAvailable && isOnline)),
     queryFn: async ({ pageParam }) => {
       if (memoView === "shared") {
         const result = await api.listSharedWithMeMemos({
@@ -1491,7 +1671,11 @@ export const WorkspaceApp = ({
       const data = requiresRemoteMemo
         ? await api.useTemplate(input.templateId, input.notebookId, input.locale, timeZone)
         : await repository.useTemplate(input.templateId, input.notebookId, input.locale, timeZone);
-      if (requiresRemoteMemo) notifyRepositoryMutation(localDataScope, { type: "note.created", note: data.memo });
+      if (requiresRemoteMemo) notifyRepositoryMutation(localDataScope, {
+        type: "note.created",
+        note: data.memo,
+        origin: { kind: "template", templateId: input.templateId },
+      });
       await putLocalMemo(localDataScope, data.memo);
       return data;
     },
@@ -1745,6 +1929,7 @@ export const WorkspaceApp = ({
     }
     if (command.startsWith("note-window-saved:")) {
       const memoId = command.slice("note-window-saved:".length);
+      void reloadTodoItems();
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: ["memo", memoId] }),
         queryClient.invalidateQueries({ queryKey: ["memos"] }),
@@ -2422,7 +2607,9 @@ export const WorkspaceApp = ({
     setActivePane("memos");
   };
 
-  const handleSelectAllMemos = () => {
+  const handleSelectAllMemos = (remember = true) => {
+    setStartupNotebookTarget(null);
+    if (remember) rememberWorkspaceNotebook(preferenceScope, null);
     // An explicit All notes selection takes precedence over the startup default.
     demoNotebookAutoSelectionHandledRef.current = true;
     clearPendingMemoSelection();
@@ -2457,6 +2644,8 @@ export const WorkspaceApp = ({
   };
 
   const handleMobileHome = () => {
+    setStartupNotebookTarget(null);
+    if (memoView === "notebook" && !selectedTag) rememberWorkspaceNotebook(preferenceScope, null);
     clearPendingMemoSelection();
     navigateWorkspaceHome();
     if (memoView === "trash") {
@@ -2565,7 +2754,10 @@ export const WorkspaceApp = ({
     }),
   });
 
-  useEffect(() => pluginHost.setNavigationAdapter({ openNote: handleOpenPluginNote }), [handleOpenPluginNote, pluginHost]);
+  useEffect(() => {
+    openReminderMemoRef.current = handleOpenPluginNote;
+    return pluginHost.setNavigationAdapter({ openNote: handleOpenPluginNote });
+  }, [handleOpenPluginNote, pluginHost]);
 
   useEffect(() => {
     if (shouldDiscardPluginNoteSearchRequest(pluginNavigationRequest, selectedMemoId)) {
@@ -2617,6 +2809,15 @@ export const WorkspaceApp = ({
     navigateWorkspaceHome();
     setRightView("tags");
     setActivePane("editor");
+  };
+
+  const handleOpenTodos = () => {
+    clearHiddenMobileSearch();
+    skipNextHomeRouteSyncRef.current = route.pathname !== "/";
+    navigateWorkspaceHome();
+    setRightView("todos");
+    setActivePane("editor");
+    void reloadTodoItems();
   };
 
   const handleOpenTemplates = () => {
@@ -2867,7 +3068,7 @@ export const WorkspaceApp = ({
       return true;
     }
 
-    if (rightView === "tags") {
+    if (rightView === "tags" || rightView === "todos") {
       handleCloseAssets();
       return true;
     }
@@ -3276,6 +3477,8 @@ export const WorkspaceApp = ({
         ? t("workspace.loading.assets")
         : rightView === "tags"
           ? t("workspace.loading.tags")
+        : rightView === "todos"
+          ? t("todoReminders.loading")
         : rightView === "templates"
           ? t("templates.title")
         : rightView === "ai-prompts"
@@ -3308,6 +3511,72 @@ export const WorkspaceApp = ({
         <div className="pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center" role="status" aria-live="polite">
           <div className="rounded-full border border-slate-200 bg-card px-4 py-2 text-sm font-medium text-slate-700 shadow-lg">
             {wechatImportsInProgress > 0 ? t("memoList.importWeChatInProgress") : t("memoList.importSharedFileInProgress")}
+          </div>
+        </div>
+      )}
+      {activeReminderBanner && (
+        <div className="fixed bottom-4 right-4 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-emerald-200 bg-card p-3.5 shadow-xl" role="status" aria-live="polite">
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+              <Bell className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold text-slate-900">
+                {t("todoReminders.notificationTitle")}
+              </div>
+              <div className="mt-0.5 truncate text-xs text-slate-700">
+                {activeReminderBanner.item.cleanText || t("todoReminders.untitledNote")}
+              </div>
+              {activeReminderBanner.item.due && (
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  {t("todoReminders.duePrefix")} {activeReminderBanner.item.due.raw}
+                </div>
+              )}
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="solid"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => {
+                    const target = activeReminderBanner.item;
+                    setActiveReminderBanner(null);
+                    handleOpenPluginNote(target.memoId, target.notebookId);
+                  }}
+                >
+                  {t("todoReminders.openNote")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => {
+                    snoozeTodoReminder(localDataScope, activeReminderBanner.item.todoKey);
+                    setActiveReminderBanner(null);
+                  }}
+                >
+                  {t("todoReminders.snooze15m")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-xs text-slate-500"
+                  onClick={() => setActiveReminderBanner(null)}
+                >
+                  {t("todoReminders.dismiss")}
+                </Button>
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label={t("todoReminders.dismiss")}
+              onClick={() => setActiveReminderBanner(null)}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
       )}
@@ -3358,7 +3627,8 @@ export const WorkspaceApp = ({
             {(isDesktop || visibleActivePane === "notebooks") && (
               <Suspense fallback={<PaneLoadingFallback label={t("workspace.loading.notebooks")} />}>
                 <NotebookPane
-                  repository={repository}
+                  notebooks={notebooks}
+                  isLoading={notebooksQuery.isLoading}
                   authRequired={authRequired}
                   user={user}
                   selectedNotebookId={selectedNotebookId}
@@ -3395,6 +3665,10 @@ export const WorkspaceApp = ({
                   }}
                   onOpenAssets={handleOpenAssets}
                   onOpenTags={handleOpenTags}
+                  onOpenTodos={handleOpenTodos}
+                  todosActive={rightView === "todos"}
+                  todoBadgeCount={todoCounts.pending}
+                  todoOverdueCount={todoCounts.overdue}
                   onOpenTemplates={handleOpenTemplates}
                   onOpenImport={() => noteImport.open(undefined, createMemoNotebookId ?? defaultMemoNotebookId ?? "")}
                   pluginHost={pluginHost}
@@ -3476,7 +3750,7 @@ export const WorkspaceApp = ({
               onSortModeChange={handleSortModeChange}
               onLoadMoreMemos={handleLoadMoreMemos}
               canCreateMemo={canCreateMemo}
-              isLoading={memosQuery.isLoading}
+              isLoading={Boolean(startupNotebookTarget) || memosQuery.isLoading}
               isRefreshing={memosQuery.isFetching}
               isError={memosQuery.isError}
               isCreating={createMemoMutation.isPending}
@@ -3513,8 +3787,8 @@ export const WorkspaceApp = ({
                 setSelectedMemoId(null);
                 setActivePane("memos");
               }}
-              onBackFromTrash={handleSelectAllMemos}
-              onClearTag={handleSelectAllMemos}
+              onBackFromTrash={() => handleSelectAllMemos(false)}
+              onClearTag={() => handleSelectAllMemos(false)}
               onOpenMemo={(memoId) => {
                 focusDetachedMemo(memoId);
                 clearPendingMemoSelection();
@@ -3640,6 +3914,12 @@ export const WorkspaceApp = ({
                       setMemoFilterMode("all");
                       handleSelectNotebook(notebookId);
                     }}
+                    startupNotebook={{
+                      preference: startupNotebookPreference,
+                      notebooks: notebooksQuery.data?.notebooks,
+                      onChange: updateStartupNotebookPreference,
+                      saveFailed: startupNotebookSaveFailed,
+                    }}
                     imageCompressionEnabled={imageCompressionEnabled}
                     onImageCompressionChange={setImageCompressionEnabled}
                     shortcutSettings={shortcutSettings}
@@ -3664,6 +3944,31 @@ export const WorkspaceApp = ({
                     <AssetsPane onClose={handleCloseAssets} repository={repository} onOpenExecutionCenter={handleOpenExecutionCenter} />
                   ) : rightView === "tags" ? (
                     <TagsPane onClose={handleCloseAssets} onSelectTag={handleSelectTag} repository={repository} onOpenExecutionCenter={handleOpenExecutionCenter} />
+                  ) : rightView === "todos" ? (
+                    <TodosPane
+                      items={todoItems}
+                      loading={todoIndexLoading}
+                      notebookNames={notebookNamesMap}
+                      browserNotificationPermission={browserNotificationPermission}
+                      onRequestBrowserNotifications={() => {
+                        if (typeof Notification !== "undefined" && typeof Notification.requestPermission === "function") {
+                          void Notification.requestPermission().then((permission) => setBrowserNotificationPermission(permission));
+                        }
+                      }}
+                      onToggleTodo={async (item) => {
+                        const updated = await toggleTodoChecked(repository, localDataScope, item);
+                        if (!item.checked) clearTodoSnooze(localDataScope, item.todoKey);
+                        cacheMemoDetail(queryClient, updated, "notebook");
+                        updateMemoSummaryInLists(queryClient, memoToSummary(updated));
+                        await Promise.all([
+                          queryClient.invalidateQueries({ queryKey: ["memos"] }),
+                          queryClient.invalidateQueries({ queryKey: ["memo", updated.id] }),
+                        ]);
+                      }}
+                      onOpenMemo={(memoId, notebookId) => handleOpenPluginNote(memoId, notebookId)}
+                      onClose={handleCloseAssets}
+                      onOpenExecutionCenter={handleOpenExecutionCenter}
+                    />
                   ) : rightView === "templates" ? (
                     <TemplatesPane
                     canCreateMemo={canCreateMemo}

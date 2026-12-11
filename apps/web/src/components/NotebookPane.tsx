@@ -10,6 +10,7 @@ import {
   Plus,
   LayoutGrid,
   LayoutList,
+  ListTodo,
   LayoutTemplate,
   GitFork,
   Component,
@@ -67,7 +68,6 @@ import {
   writeNotebookTreeCollapsedIdsPreference,
   writeNotebookSortPreference,
 } from "@/lib/app-helpers";
-import type { EdgeEverRepository } from "@/lib/repository";
 import type { EdgeEverPluginHost } from "@/lib/plugins/plugin-host";
 import { statusSettleMotion } from "@/lib/motion";
 import { ClientDownloadLinks } from "./ClientDownloadLinks";
@@ -85,12 +85,16 @@ const SidebarNavButton = ({
   tone = "default",
   icon,
   label,
+  badge,
+  badgeTone = "default",
   onClick,
 }: {
   active?: boolean;
   tone?: "default" | "warning";
   icon: ReactNode;
   label: string;
+  badge?: number;
+  badgeTone?: "default" | "danger";
   onClick: () => void;
 }) => (
   <button
@@ -108,6 +112,18 @@ const SidebarNavButton = ({
   >
     <span className="flex h-4 w-4 shrink-0 items-center justify-center transition-colors duration-200">{icon}</span>
     <span className="min-w-0 flex-1 truncate">{label}</span>
+    {typeof badge === "number" && badge > 0 && (
+      <span
+        className={cn(
+          "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none",
+          badgeTone === "danger"
+            ? "bg-rose-100 text-rose-700"
+            : "bg-slate-100 text-slate-600",
+        )}
+      >
+        {badge > 99 ? "99+" : badge}
+      </span>
+    )}
   </button>
 );
 
@@ -557,7 +573,8 @@ const SyncStatusBar = ({
 };
 
 export const NotebookPane = ({
-  repository,
+  notebooks,
+  isLoading,
   user,
   view,
   selectedNotebookId,
@@ -572,6 +589,10 @@ export const NotebookPane = ({
   onBackToList,
   onOpenSharedWithMe,
   showSharedWithMe = false,
+  onOpenTodos,
+  todosActive = false,
+  todoBadgeCount = 0,
+  todoOverdueCount = 0,
   onOpenTags,
   onOpenAssets,
   onOpenTemplates,
@@ -596,7 +617,8 @@ export const NotebookPane = ({
   onToggleCollapsed,
   collapseShortcutLabel,
 }: {
-  repository: EdgeEverRepository;
+  notebooks: Notebook[];
+  isLoading: boolean;
   user: AuthUser | null;
   view: string;
   selectedNotebookId: string | null;
@@ -611,6 +633,10 @@ export const NotebookPane = ({
   onBackToList: () => void;
   onOpenSharedWithMe?: () => void;
   showSharedWithMe?: boolean;
+  onOpenTodos?: () => void;
+  todosActive?: boolean;
+  todoBadgeCount?: number;
+  todoOverdueCount?: number;
   onOpenTags: () => void;
   onOpenAssets: () => void;
   onOpenTemplates: () => void;
@@ -725,13 +751,6 @@ export const NotebookPane = ({
     notebookDragScrollFrameRef.current = window.requestAnimationFrame(tick);
   };
 
-  const notebooksQuery = useQuery({
-    queryKey: ["notebooks"],
-    queryFn: () => repository.listNotebooks(),
-    networkMode: "offlineFirst",
-  });
-
-  const notebooks = notebooksQuery.data?.notebooks ?? [];
   const notebookSortOptions = useMemo(() => getNotebookSortOptions(t), [t]);
   const notebookSharesQuery = useQuery({
     queryKey: ["notebook-shares", getConfiguredDesktopApiBaseUrl(), user?.id],
@@ -742,7 +761,6 @@ export const NotebookPane = ({
   });
   const sharedNotebookIds = useMemo(() => new Set(notebookSharesQuery.data?.shares.map(share => share.notebookId) ?? []), [notebookSharesQuery.data]);
   const tree = useMemo(() => buildNotebookTree(notebooks, getNotebookSortComparator(notebookSortMode)), [notebooks, notebookSortMode]);
-  const isLoading = notebooksQuery.isLoading;
   const activeNotebookSortLabel = notebookSortOptions.find((option) => option.value === notebookSortMode)?.label ?? t("options.notebookSort.nameAsc");
 
   useEffect(() => {
@@ -893,11 +911,21 @@ export const NotebookPane = ({
       >
         <nav className="mb-1 space-y-1" aria-label={t("notebookPane.entries")}>
           <SidebarNavButton
-            active={view === "notebook" && selectedNotebookId === null}
+            active={!todosActive && view === "notebook" && selectedNotebookId === null}
             icon={<LayoutList className="h-4 w-4" />}
             label={t("notebookPane.allMemos")}
             onClick={onBackToList}
           />
+          {onOpenTodos ? (
+            <SidebarNavButton
+              active={todosActive}
+              icon={<ListTodo className="h-4 w-4" />}
+              label={t("todoReminders.navTitle")}
+              badge={todoOverdueCount > 0 ? todoOverdueCount : todoBadgeCount}
+              badgeTone={todoOverdueCount > 0 ? "danger" : "default"}
+              onClick={onOpenTodos}
+            />
+          ) : null}
           {showSharedWithMe && onOpenSharedWithMe ? (
             <SidebarNavButton
               active={view === "shared"}
@@ -1049,11 +1077,20 @@ export const NotebookPane = ({
 
             <nav className="mt-3 flex min-h-0 flex-1 flex-col items-center gap-1" aria-label={t("notebookPane.entries")}>
               <SidebarRailButton
-                active={view === "notebook" && selectedNotebookId === null}
+                active={!todosActive && view === "notebook" && selectedNotebookId === null}
                 icon={<LayoutList className="h-4 w-4" />}
                 label={t("notebookPane.allMemos")}
                 onClick={onBackToList}
               />
+              {onOpenTodos ? (
+                <SidebarRailButton
+                  active={todosActive}
+                  icon={<ListTodo className="h-4 w-4" />}
+                  label={t("todoReminders.navTitle")}
+                  notice={todoOverdueCount > 0}
+                  onClick={onOpenTodos}
+                />
+              ) : null}
               {showSharedWithMe && onOpenSharedWithMe ? (
                 <SidebarRailButton
                   active={view === "shared"}
