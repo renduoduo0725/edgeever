@@ -170,7 +170,7 @@ contextBridge.exposeInMainWorld("edgeeverDesktop", Object.freeze({
     ipcRenderer.on("desktop:note-window-sync", listener);
     return () => ipcRenderer.removeListener("desktop:note-window-sync", listener);
   },
-  openMemoInMainWindow: (memoId) => ipcRenderer.invoke("desktop:open-memo-in-main-window", memoId),
+  openMemoInMainWindow: (memoId, heading) => ipcRenderer.invoke("desktop:open-memo-in-main-window", memoId, heading),
   setRichTextHeadingShortcutActive: (active) => {
     ipcRenderer.sendSync("desktop:rich-text-heading-shortcut", active === true);
   },
@@ -191,7 +191,7 @@ contextBridge.exposeInMainWorld("edgeeverDesktop", Object.freeze({
     return () => ipcRenderer.removeListener("desktop:hibernate-prepare", listener);
   },
   syncScheduledTasks: (tasks) => ipcRenderer.invoke("desktop:sync-scheduled-tasks", tasks),
-  showTodoReminder: (payload) => ipcRenderer.invoke("desktop:show-todo-reminder", payload),
+  showNotification: (payload) => ipcRenderer.invoke("desktop:show-notification", payload),
   onScheduledTask: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on("desktop:scheduled-task", listener);

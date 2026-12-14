@@ -1,38 +1,35 @@
 {
-  "version": "2.52.0",
+  "version": "2.55.0",
   "changes": {
     "en-US": [
-      "Render standalone note links as visual reference cards in the editor, with automatic target validity checks on insertion and load.",
-      "Added multi-select mode and batch delete to the attachment manager, including select-all for the current filter and clear completion feedback.",
-      "Added a startup default notebook setting in General settings on Web, desktop, and Android to open All Notes, the last opened notebook, or a specific notebook. Thanks to @sivdead (#1022).",
-      "Preserved leading indentation when pressing Enter inside code blocks for smoother multi-line code editing.",
-      "Fixed whiteboard saves creating redundant whiteboard.excalidraw files in the attachment manager by hiding internal snapshots and pruning unreferenced history.",
-      "Fixed desktop TODO Reminders reading stale IndexedDB caches instead of the desktop SQLite database, restoring full task lists and completion toggles.",
-      "Improved poster preview image rendering to save crisp previews up to 1920px on the longest edge while staying within the 4 MiB size limit.",
-      "Fixed Antigravity ACP login timeouts on Linux GNOME desktops by forwarding GNOME manual system proxy settings. Thanks to @renduoduo0725 (#1032).",
-      "Fixed a visual focus artifact on the left edge of the rounded note title input."
+      "Added support for merging contiguous cells (horizontally or vertically) and splitting merged cells in note tables via the toolbar and context menu, preserving structure across Markdown source mode and all clients.",
+      "Structured tables now allow setting any single text column as a row note entry: clicking a row title creates or opens a linked note in the same notebook with two-way title sync and a compact link back to the table (includes a new database migration; back up before upgrading). Thanks to @sivdead (#1051).",
+      "Clicking a long cell in a structured table now opens a floating popover to view, edit, and copy the full content without widening the column.",
+      "Added a document outline drawer to the mobile Web, Android, and iOS editors so you can browse headings and jump to sections quickly on small screens.",
+      "Widened the default H1–H6 heading size hierarchy across Web, exports, and mobile editors, and scaled table header font sizes proportionally with the body text size setting.",
+      "Added sidebar, notification, editor action, and task query APIs to the plugin platform and moved built-in Todos to the official Tasks plugin (edgeever-tasks v0.7.0) in the Plugin Marketplace; install it from the marketplace if you use Todos.",
+      "The \"Shared with me\" sidebar entry now appears only when notes have actually been shared with you.",
+      "Fixed table column sizing on mobile Web, Android, and iOS so multi-column tables no longer collapse into overly narrow single-word columns."
     ],
     "zh-CN": [
-      "编辑器支持将独立成行的笔记链接渲染为可视化引用卡片，并在插入与加载时自动校验目标笔记的有效性。",
-      "附件管理新增多选模式与批量删除功能，支持全选当前筛选结果并在删除后给出清晰的状态反馈。",
-      "Web、桌面端和 Android 的「设置 → 常规」新增启动默认笔记本选项，支持默认打开全部笔记、上次打开的笔记本或指定笔记本。感谢 @sivdead（#1022）。",
-      "代码块编辑支持按回车自动延续上一行的前导缩进，提升多行代码输入体验。",
-      "修复白板保存产生大量重复 whiteboard.excalidraw 并在附件管理中刷屏的问题，隐藏白板内部快照并自动清理未引用的旧快照。",
-      "修复桌面端「待办提醒」误读陈旧 IndexedDB 缓存导致待办数量不完整且无法勾选完成的问题，改为直接扫描桌面端 SQLite 笔记库。",
-      "优化海报预览图保存策略，在不超过 4 MiB 体积上限的前提下优先生成最高 1920px 的高清预览图。",
-      "修复 Linux GNOME 桌面环境下 Antigravity ACP 无法读取系统手动代理配置导致登录超时的问题。感谢 @renduoduo0725（#1032）。",
-      "修复点击笔记标题栏聚焦时圆角左侧出现黑色竖条伪影的样式问题。"
+      "正文表格支持选中连续单元格合并（横向/纵向）以及拆分已合并单元格，可通过工具栏或右键菜单操作，并在 Markdown 源码模式与跨端渲染中保留表格结构。",
+      "多维表格支持将任意单个文本列设为笔记入口，点击行标题即可在同笔记本创建或打开关联行笔记，支持标题双向同步与紧凑表格返链（本次包含新数据库迁移，升级前建议先备份）。感谢 @sivdead（#1051）。",
+      "多维表格长文本单元格点击后可通过悬浮浮层展开查看、编辑与一键复制，无需拉宽列宽。",
+      "移动端 Web、Android 与 iOS 编辑器新增文档大纲抽屉，可在小屏设备上快速浏览标题结构并跳转至对应章节。",
+      "优化 Web、导出与移动端默认 H1–H6 标题字号层级，并使表格表头字号随正文字号设置等比缩放。",
+      "插件系统新增侧边栏面板、通知、编辑器动作与任务查询 API，同时移除内置待办功能并迁移至官方插件市场中的「任务管理」插件（edgeever-tasks v0.7.0）；使用待办的用户请前往插件市场安装该插件。",
+      "「与我共享」侧边栏入口仅在实际存在共享给我的笔记时显示，减少无共享场景下的侧边栏干扰。",
+      "修复移动端 Web、Android 与 iOS 正文多列表格列宽被过度挤压为单字宽列的问题。"
     ],
     "ja": [
-      "エディターで独立した行のノートリンクを視覚的な参照カードとして表示し、挿入時および読み込み時にリンク先の有効性を自動検証するようになりました。",
-      "添付ファイル管理に複数選択モードと一括削除機能を追加し、現在のフィルター結果の全選択や明確な完了フィードバックに対応しました。",
-      "Web・デスクトップ・Android の一般設定に起動時のデフォルトノートブック設定を追加し、すべてのノート・前回開いたノートブック・指定ノートブックから選べるようになりました。@sivdead（#1022）に感謝します。",
-      "コードブロック内で Enter キーを押した際に前の行のインデントを自動で引き継ぐようになり、複数行コードの編集が快適になりました。",
-      "ホワイトボードの保存時に重複した whiteboard.excalidraw が添付ファイル管理に表示される問題を修正し、内部スナップショットの非表示化と未参照履歴の自動クリーンアップに対応しました。",
-      "デスクトップ版の TODO リマインダーが古い IndexedDB キャッシュを参照して件数不足や完了チェック不可になる問題を修正し、SQLite データベースを直接スキャンするようにしました。",
-      "ポスターのプレビュー画像保存処理を改善し、4 MiB の上限内で長辺最大 1920px の高解像度プレビューを優先生成するようにしました。",
-      "Linux GNOME デスクトップ環境で GNOME の手動システムプロキシ設定を Antigravity ACP に引き継ぐようにし、ログインタイムアウトを修正しました。@renduoduo0725（#1032）に感謝します。",
-      "ノートタイトル欄にフォーカスした際、角丸の左端に黒い縦線が表示される表示崩れを修正しました。"
+      "ノート内テーブルで連続するセルの結合（横・縦）および結合セルの分割に対応し、ツールバーや右クリックメニューから操作でき、Markdown ソースモードや各プラットフォーム間で構造を保持します。",
+      "構造化テーブルで任意のテキスト列をノート入口として設定でき、行タイトルをクリックすると同じノートブック内に関連ノートを作成・開けるようになりました（双方向のタイトル同期と元テーブルへのリンクに対応。新しいデータベースマイグレーションが含まれます）。@sivdead（#1051）に感謝します。",
+      "構造化テーブルの長いセルをクリックすると、列幅を広げずに全文の閲覧・編集・コピーができるフローティングポップオーバーを表示するようにしました。",
+      "モバイル Web・Android・iOS エディタにドキュメントアウトラインドロワーを追加し、小さな画面でも見出し構造の確認やセクションへのジャンプが素早くできるようになりました。",
+      "Web・エクスポート・モバイルのデフォルト H1〜H6 見出しサイズ階層を見直し、テーブル見出しの文字サイズも本文サイズ設定に連動して拡大縮小するようにしました。",
+      "プラグインプラットフォームにサイドバー・通知・エディタアクション・タスク取得 API を追加し、組み込みの ToDo 機能を公式プラグインマーケットプレイスの Tasks プラグイン（edgeever-tasks v0.7.0）へ移行しました。ToDo をご利用の場合はマーケットプレイスからインストールしてください。",
+      "「共有されたノート」サイドバー項目は、実際に共有されたノートがある場合のみ表示されるようにしました。",
+      "モバイル Web・Android・iOS で複数列のテーブルが 1 語幅の極端に狭い列に潰れてしまう問題を修正しました。"
     ]
   }
 }

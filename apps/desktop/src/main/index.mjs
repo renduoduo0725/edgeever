@@ -68,7 +68,7 @@ import { readDesktopDeviceModel } from "./desktop-device-model.mjs";
 import { createRendererStartupGuard } from "./renderer-startup-guard.mjs";
 import { waitForChildProcessSpawn } from "./child-process-start.mjs";
 import { ScheduledTaskScheduler } from "./scheduled-task-scheduler.mjs";
-import { registerTodoReminderIpc } from "./todo-reminder-ipc.mjs";
+import { registerDesktopNotificationIpc } from "./desktop-notification-ipc.mjs";
 import { createDesktopConnectorExecutor, registerConnectorIpc } from "./connector-executor.mjs";
 import { desktopMenuCopy, screenshotRegionCopy } from "./desktop-menu.mjs";
 import { desktopDialogCopy, formatDesktopCopy } from "./desktop-copy.mjs";
@@ -2012,7 +2012,7 @@ const startApplication = async () => {
     await scheduledTaskScheduler.reconcile(tasks);
     return { scheduled: scheduledTaskScheduler.entries.size };
   });
-  registerTodoReminderIpc(ipcMain, {
+  registerDesktopNotificationIpc(ipcMain, {
     isAllowedSender: (event) => event.sender === mainWindow?.webContents && event.senderFrame === event.sender.mainFrame,
     isValidMemoId: isValidNoteWindowMemoId,
     isSupported: () => Notification.isSupported(),
@@ -2070,10 +2070,14 @@ const startApplication = async () => {
     const memoId = isAppRendererSender(event) ? noteWindows.memoIdForContents(event.sender) : null;
     if (memoId) sendDesktopCommand(`note-window-saved:${memoId}`);
   });
-  ipcMain.handle("desktop:open-memo-in-main-window", (event, memoId) => {
+  ipcMain.handle("desktop:open-memo-in-main-window", (event, memoId, heading) => {
     if (!isAppRendererSender(event) || !noteWindows.isNoteWindowContents(event.sender) || !isValidNoteWindowMemoId(memoId)) return false;
     showWindow(mainWindow);
-    sendDesktopCommand(`open-memo:${memoId}`);
+    const trimmedHeading = typeof heading === "string" ? heading.trim() : "";
+    const command = trimmedHeading && trimmedHeading.length <= 512
+      ? `open-memo:${memoId}#${encodeURIComponent(trimmedHeading)}`
+      : `open-memo:${memoId}`;
+    sendDesktopCommand(command);
     return true;
   });
   ipcMain.handle("desktop:open-renderer-issue", async (event, details) => {

@@ -184,12 +184,12 @@ interface EdgeEverDesktopBridge {
   notifyNoteWindowLoadFailed?(): void;
   sendNoteWindowSync?(memoId: string, update: DesktopNoteWindowSyncUpdate): void;
   onNoteWindowSync?(callback: (update: DesktopNoteWindowSyncUpdate) => void): () => void;
-  openMemoInMainWindow?(memoId: string): Promise<boolean>;
+  openMemoInMainWindow?(memoId: string, heading?: string): Promise<boolean>;
   setRichTextHeadingShortcutActive?(active: boolean): void;
   onHeadingShortcut?(callback: (level: number) => void): () => void;
   onHibernatePrepare?(callback: () => void | Promise<void>): () => void;
   syncScheduledTasks(tasks: import("@edgeever/shared").ScheduledTask[]): Promise<{ scheduled: number }>;
-  showTodoReminder?(payload: { title: string; body: string; memoId?: string | null }): Promise<{ shown: boolean }>;
+  showNotification?(payload: { title: string; body: string; memoId?: string | null }): Promise<{ shown: boolean }>;
   onScheduledTask(callback: (payload: {
     task: import("@edgeever/shared").ScheduledTask;
     scheduledFor: string;
