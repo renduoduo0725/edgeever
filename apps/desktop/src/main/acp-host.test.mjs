@@ -26,6 +26,7 @@ import {
   sanitizeFailureDetail,
   spawnAcpChild,
 } from "./acp-host.mjs";
+import { WORKSPACE_TOOL_INSTRUCTIONS } from "./acp-process-protocol.mjs";
 import { applyConfigValuesPreview } from "./acp-config-options.mjs";
 import { ACP_OPEN_DIALOG_PROPERTIES, chooseTrustedAcpPath, createAcpPathStore } from "./acp-path-store.mjs";
 import { prepareWorkBuddyAuth } from "./workbuddy-auth.mjs";
@@ -1058,11 +1059,26 @@ describe("ACP prompt blocks", () => {
     expect(serialized).not.toContain("resource_link");
     expect(allowed.rejectedAttachments).toEqual([]);
   });
+
+  test("guides ACP agents on reading note attachments, multimodal autonomy, and temporary file cleanup", () => {
+    expect(WORKSPACE_TOOL_INSTRUCTIONS).toContain("list_memo_resources");
+    expect(WORKSPACE_TOOL_INSTRUCTIONS).toContain("read_resource");
+    expect(WORKSPACE_TOOL_INSTRUCTIONS).toContain("create_resource_download_url");
+    expect(WORKSPACE_TOOL_INSTRUCTIONS).toContain("without requiring a separate EdgeEver speech-transcription configuration");
+    expect(WORKSPACE_TOOL_INSTRUCTIONS).toContain("system temp directory or an isolated temporary directory");
+    expect(WORKSPACE_TOOL_INSTRUCTIONS).toContain("cite attachment filenames");
+  });
 });
 
 describe("ACP spawn and failure mapping", () => {
   test("forces shell false and refuses the home directory as cwd", async () => {
-    const source = await Bun.file(new URL("./acp-host.mjs", import.meta.url)).text();
+    const source = (await Promise.all([
+      "./acp-host.mjs",
+      "./acp-command-resolution.mjs",
+      "./acp-process-protocol.mjs",
+      "./acp-session-connect.mjs",
+      "./acp-ipc.mjs",
+    ].map((file) => Bun.file(new URL(file, import.meta.url)).text()))).join("\n");
     expect(source).toContain("shell: false");
     expect(source).not.toContain("shell: true");
     expect(() => createAcpSpawnPlan("/bin/echo", home)).toThrow(/invalid_workspace/);
@@ -2791,9 +2807,15 @@ describe("ACP stdio session", () => {
 
 test("desktop preload and main process expose the ACP host", async () => {
   const [main, preload, host] = await Promise.all([
-    Bun.file(new URL("./index.mjs", import.meta.url)).text(),
+    Promise.all([
+      Bun.file(new URL("./index.mjs", import.meta.url)).text(),
+      Bun.file(new URL("./main-ipc-handlers.mjs", import.meta.url)).text(),
+    ]).then((parts) => parts.join("\n")),
     Bun.file(new URL("../preload/index.cjs", import.meta.url)).text(),
-    Bun.file(new URL("./acp-host.mjs", import.meta.url)).text(),
+    Promise.all([
+      "./acp-host.mjs",
+      "./acp-ipc.mjs",
+    ].map((file) => Bun.file(new URL(file, import.meta.url)).text())).then((parts) => parts.join("\n")),
   ]);
   expect(main).toContain("registerAcpIpc(ipcMain, createAcpHostRuntime({");
   expect(main).toContain("await releaseDesktopAcpSessions().catch(() => {});");

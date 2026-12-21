@@ -1,55 +1,67 @@
 {
-  "version": "2.67.0",
+  "version": "2.69.0",
   "changes": {
     "en-US": [
-      "Overhaul structured tables with a record detail drawer, multi-select fields, grouping, column summaries, in-table search, 20-step undo/redo, CSV/XLSX export, inline trailing ghost row creation, seamless floating cell editing, Feishu-style row selection/batch ops and creatable option picker, redesigned automation and activity history dialogs, plus native mobile structured table views.",
-      "Add native in-app video playback for video attachments on Android and iOS.",
-      "Add in-app QuickLook attachment preview on iOS so PDFs and other documents can be viewed directly.",
-      "Fix iOS share clipping not automatically processing pending shared payloads when returning to the foreground.",
-      "Add a swipeable left notebook drawer with folder drill-down navigation on Android.",
-      "Support proportional image sizing on insertion and corner-drag resizing for mind-map node images on Web and Desktop (@yu7777777777, #1149).",
-      "Support selecting and remembering the model and thinking level for local ACP agents in the desktop AI sidebar.",
-      "Fix stale multi-select modifier states in the Web and Desktop note list and add a clear-selection action bar."
+      "Add sidebar customization on Web and Desktop to reorder or toggle navigation entries and quick tools, with one-click reset to defaults. Thanks to @bhwa233 (#1171).",
+      "Extend structured table quick search (Ctrl/Cmd + F) in the current view with continuous pinyin matching, hidden-column and attachment-name search, and match highlighting. Thanks to @bhwa233 (#1131).",
+      "Add in-editor audio recording on Android to record and upload voice attachments directly inside notes.",
+      "Remember and prefill the last logged-in instance URL on the Android login screen after sign-out or session expiry.",
+      "Fix Android WeChat article clipping getting stuck on Creating with an unresponsive back button when rehosting multiple images.",
+      "Fix iOS Dark Mode contrast for the Done button, vector toolbar icon rendering, and the image source picker sheet layout.",
+      "Replace the built-in Workbench sidebar entry with a new workspace panel presentation in the plugin API for custom dashboards and full-width workspace views, resolving the unresponsive Workbench entry.",
+      "Allow themes to customize the color of the New Memo button via the theme API.",
+      "Skip files with invalid frontmatter during Markdown/Obsidian import and report them in the summary instead of aborting the entire import.",
+      "Fix HTTP 500 errors when creating or importing a notebook named inbox due to a reserved slug collision.",
+      "Expose open_table_row_memo and return rowMemoId from get_table_records in MCP and the built-in AI assistant for direct table row note access.",
+      "Improve note attachment reading guidance for the built-in AI assistant and ACP agents, and honor forwarded HTTPS protocols when generating resource transfer URLs behind reverse proxies.",
+      "Fix HTTP 500 errors during resumable multipart uploads on the S3 storage backend under self-hosted Bun runtimes.",
+      "Allow template creation requests from sync clients to pass a null description instead of failing with HTTP 400. Thanks to @he-can (#1183)."
     ],
     "zh-CN": [
-      "全面升级多维表格体验：新增记录详情抽屉、多选字段、按字段分组、列统计、表内搜索、20 步撤销重做、CSV/XLSX 导出、尾行幽灵行直接录入、单元格内联浮层编辑、飞书风格行多选/批量操作与可新建选项选择器、新版自动化与活动历史弹窗，并同步补齐移动端多维表格视图。",
-      "移动端（Android / iOS）支持在应用内原生播放笔记中的视频附件。",
-      "iOS 端在附件操作中新增 QuickLook 应用内预览，可直接查看 PDF 等文档。",
-      "修复 iOS 端从外部应用分享剪藏后切回前台时未自动处理待剪藏内容的问题。",
-      "Android 端新增可单手右滑呼出的左侧笔记本抽屉，支持目录内文件夹层级下钻导航。",
-      "思维导图支持节点图片按原比例插入适配，并可在 Web 与桌面端拖拽右下角等比例缩放（@yu7777777777，#1149）。",
-      "桌面端 AI 侧边栏支持为本地 ACP Agent 选择模型与思考强度并记住偏好。",
-      "修复 Web 与桌面端笔记列表误入多选状态的问题，并新增一键取消选择操作栏。"
+      "Web 与桌面端支持自定义侧边栏导航入口和快捷工具栏的显示顺序与显隐，并支持随时恢复默认配置。感谢 @bhwa233（#1171）。",
+      "多维表格支持当前视图内快捷搜索（Ctrl/Cmd + F），支持连续拼音与首字母匹配、隐藏列与附件名检索及结果高亮。感谢 @bhwa233（#1131）。",
+      "Android 端笔记编辑器新增内置录音功能，支持直接录制音频并上传为笔记附件。",
+      "Android 端登录页自动记住并预填上次登录的实例地址，退出登录或会话失效后无需重复输入。",
+      "修复 Android 端剪藏含多张图片的微信公众号文章时持续停留在「正在创建」且返回键无响应的问题。",
+      "修复 iOS 端深色模式下的完成按钮对比度、顶部工具栏矢量图标渲染以及插入图片操作弹窗的显示问题。",
+      "移除内置「工作台」入口，改为在插件面板 API 中新增 workspace 工作区面板呈现模式，方便通过插件定制仪表盘与工作区页面，并同步解决原工作台入口点击无响应问题。",
+      "主题 API 支持自定义左上角「新建笔记」按钮的颜色，满足个性化主题配色需求。",
+      "Markdown / Obsidian 导入遇到 Frontmatter 无法解析的文件时改为跳过并汇总提示，不再中断整批导入。",
+      "修复创建或导入名为 inbox 的笔记本时因 slug 冲突返回 HTTP 500 的问题。",
+      "MCP 与内置 AI 助手新增 open_table_row_memo 工具，并在 get_table_records 结果中返回 rowMemoId，支持直接访问与编辑多维表格行笔记。",
+      "完善内置 AI 助手与 ACP Agent 读取笔记附件的指引与传输链接生成，并修复反向代理 HTTPS 环境下附件下载链接未沿用转发协议的问题。",
+      "修复自托管 Bun 环境下启用 S3 对象存储时，分片上传接口因传入 Web ReadableStream 返回 HTTP 500 的问题。",
+      "修复同步客户端创建未填写描述的笔记模板时，服务端因拒绝 null 描述字段返回 HTTP 400 的问题。感谢 @he-can（#1183）。"
     ],
     "ja": [
-      "多次元テーブルを全面刷新しました。レコード詳細ドロワー、複数選択フィールド、グループ化、列集計、表内検索、20段階の元に戻す/やり直し、CSV/XLSXエクスポート、末尾のゴースト行による直接追加、セル内フローティング編集、行複数選択・一括操作、選択肢の即時作成ピッカー、新しい自動化・履歴ダイアログを追加し、モバイル版の多次元テーブル表示にも対応しました。",
-      "AndroidおよびiOSで、ノート内の動画添付ファイルをアプリ内でネイティブ再生できるようになりました。",
-      "iOSの添付ファイル操作にQuickLookプレビューを追加し、PDFなどのドキュメントをアプリ内で直接閲覧できるようになりました。",
-      "iOSで外部アプリから共有クリップした後、フォアグラウンド復帰時に保留中の共有データが自動処理されない不具合を修正しました。",
-      "Android版に片手で右スワイプして開ける左ノートブックドロワーと、フォルダ階層ドリルダウンナビゲーションを追加しました。",
-      "マインドマップのノード画像で元比率に合わせた挿入と、Web・デスクトップでの右下ドラッグによる等比率リサイズに対応しました（@yu7777777777, #1149）。",
-      "デスクトップ版AIサイドバーで、ローカルACPエージェントのモデルと思考レベルを選択・保持できるようになりました。",
-      "Web・デスクトップ版のノート一覧で複数選択状態が意図せず残る問題を修正し、選択解除バーを追加しました。"
+      "Webおよびデスクトップ版で、サイドバーのナビゲーション項目とクイックツールの並び替え・表示切替およびデフォルト復元に対応しました。@bhwa233 さんありがとうございます（#1171）。",
+      "多次元テーブルの現在ビュー内クイック検索（Ctrl/Cmd + F）を拡張し、ピンイン連続一致、非表示列・添付ファイル名検索、および一致箇所のハイライトに対応しました。@bhwa233 さんありがとうございます（#1131）。",
+      "Android版のノートエディターに録音機能を追加し、音声を直接録音して添付ファイルとしてアップロードできるようになりました。",
+      "Android版のログイン画面で前回ログインしたインスタンスURLを記憶・自動入力し、サインアウトやセッション切れ後の再入力を省けるようにしました。",
+      "Android版で複数画像を含む記事をクリップした際、「作成中」のまま進まず戻るボタンが反応しなくなる不具合を修正しました。",
+      "iOS版のダークモードにおける「完了」ボタンのコントラスト、ツールバーのベクターアイコン表示、および画像選択シートのレイアウト不具合を修正しました。",
+      "組み込みのワークベンチ項目を廃止し、プラグインAPIにworkspaceパネル表示モードを追加してカスタムダッシュボードを構築できるようにしました。あわせて従来のワークベンチ項目が反応しない問題を解消しました。",
+      "テーマAPIで「新規ノート」ボタンの色をカスタマイズできるようになりました。",
+      "Markdown / Obsidianのインポート時にFrontmatterの解析に失敗したファイルをスキップして結果に一覧表示し、全体のインポートを中断しないようにしました。",
+      "inboxという名前のノートブックを作成またはインポートする際にスラッグ競合でHTTP 500エラーになる不具合を修正しました。",
+      "MCPおよび内蔵AIアシスタントにopen_table_row_memoを追加し、get_table_recordsでrowMemoIdを返すようにしてテーブル行ノートへ直接アクセスできるようにしました。",
+      "内蔵AIアシスタントおよびACPエージェントによるノート添付ファイル読み取りの案内を改善し、リバースプロキシ配下でHTTPS転送プロトコルが添付ダウンロードURLに正しく反映されるように修正しました。",
+      "セルフホストのBun環境でS3ストレージバックエンド使用時に、マルチパートアップロードがHTTP 500エラーになる不具合を修正しました。",
+      "同期クライアントから説明がnullのテンプレートを作成した際にHTTP 400エラーになる不具合を修正しました。@he-can さんありがとうございます（#1183）。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Add native structured table viewing and record editing, including multi-select fields.",
-      "Play video attachments natively inside the app without leaving your note.",
-      "Add QuickLook attachment preview so PDFs and other documents open directly in the app.",
-      "Fix pending share-extension clippings not being processed automatically when returning to the foreground."
+      "Fix Dark Mode contrast for the Done button, vector toolbar icon rendering, and the image source picker sheet layout.",
+      "Improve sync and server compatibility, including template sync and attachment transfer reliability."
     ],
     "zh-CN": [
-      "新增多维表格原生视图与记录编辑支持，支持多选字段与结构化数据浏览。",
-      "支持在笔记内原生播放视频附件，无需跳出应用。",
-      "附件操作新增 QuickLook 应用内预览，可直接查看 PDF 等文档。",
-      "修复从外部应用分享剪藏后切回前台时未自动处理待剪藏内容的问题。"
+      "修复深色模式下的完成按钮对比度、顶部工具栏矢量图标渲染以及插入图片操作弹窗的显示问题。",
+      "提升同步与服务端兼容性，修复模板同步与附件传输场景下的请求失败问题。"
     ],
     "ja": [
-      "多次元テーブルのネイティブ閲覧・レコード編集（複数選択フィールドを含む）に対応しました。",
-      "ノート内の動画添付ファイルをアプリ内でそのままネイティブ再生できるようになりました。",
-      "添付ファイル操作にQuickLookプレビューを追加し、PDFなどのドキュメントをアプリ内で直接表示できるようになりました。",
-      "外部アプリから共有クリップした後、フォアグラウンド復帰時に保留中のクリップが自動処理されない不具合を修正しました。"
+      "ダークモードにおける「完了」ボタンのコントラスト、ツールバーのベクターアイコン表示、および画像選択シートのレイアウト不具合を修正しました。",
+      "同期およびサーバー互換性を改善し、テンプレート同期や添付ファイル転送時のエラーを修正しました。"
     ]
   }
 }

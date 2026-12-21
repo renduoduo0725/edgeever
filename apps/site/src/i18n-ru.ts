@@ -1,10 +1,10 @@
 export const ruSiteTagline =
-  "Приложение для заметок с нативной поддержкой ИИ и альтернатива Evernote/Obsidian с мгновенной синхронизацией и нативным MCP. Бесплатно на Cloudflare или self-hosted в Docker.";
+  "Приложение для заметок с нативной поддержкой ИИ и альтернатива Notion/Obsidian/Evernote с мгновенной синхронизацией и нативным MCP. Бесплатно на Cloudflare или self-hosted в Docker.";
 
 export const ruSiteCopy = {
   layout: {
     defaultDescription:
-      "EdgeEver — это self-hosted рабочее пространство для заметок и база знаний с открытым исходным кодом и нативной поддержкой ИИ. Классический трехпанельный интерфейс (дерево блокнотов · список заметок · редактор) на macOS, Windows, Linux, iOS, Android и Web Clipper, с прямой интеграцией с локальными агентами ACP, боковой панелью ассистента и визуальными диаграммами. Работает в бесплатном тарифе Cloudflare или в Docker.",
+      "EdgeEver — это self-hosted рабочее пространство для заметок и база знаний с открытым исходным кодом и нативной поддержкой ИИ, альтернатива Notion, Obsidian и Evernote. Классический трехпанельный интерфейс (дерево блокнотов · список заметок · редактор) на macOS, Windows, Linux, iOS, Android и Web Clipper, с многомерными таблицами, прямой интеграцией с локальными агентами ACP, боковой панелью ассистента и визуальными диаграммами. Работает в бесплатном тарифе Cloudflare или в Docker.",
     defaultTitle: `EdgeEver - ${ruSiteTagline}`,
     imageAlt: "Скриншот приложения заметок EdgeEver",
     ogLocale: "ru_RU",
@@ -24,6 +24,7 @@ export const ruSiteCopy = {
     notionMigration: "Миграция из Notion",
     flomoMigration: "Миграция из Flomo",
     bestPractices: "Примеры и демонстрация",
+    pluginDocs: "Документация API плагинов",
     advancedPlay: "Сценарии с ИИ-агентами",
     blog: "Блог",
     backToBlog: "Назад в блог",
@@ -270,7 +271,7 @@ export const ruSiteCopy = {
       },
       {
         title: "Миграция заметок из других сервисов",
-        summary: "Нативный импорт в один клик для Evernote, Obsidian и Joplin или перенос через ИИ-агента и MCP для Notion, flomo и Memos.",
+        summary: "Нативный импорт в один клик из Evernote, Obsidian, Notion, SiYuan, flomo, Joplin, Word (.docx), Markdown и CSV / XLSX, или перенос из Memos и других платформ через ИИ-агента и MCP.",
         href: "/blog/note-migration-guide",
         cta: "Читать руководство по миграции",
       },

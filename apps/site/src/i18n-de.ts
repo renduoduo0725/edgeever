@@ -1,10 +1,10 @@
 export const deSiteTagline =
-  "KI-native Notiz-App & Evernote/Obsidian-Alternative mit Sofort-Synchronisierung & nativem MCP. Kostenlos auf Cloudflare oder selbst gehostet via Docker.";
+  "KI-native Notiz-App & Notion/Obsidian/Evernote-Alternative mit Sofort-Synchronisierung & nativem MCP. Kostenlos auf Cloudflare oder selbst gehostet via Docker.";
 
 export const deSiteCopy = {
   layout: {
     defaultDescription:
-      "EdgeEver ist ein quelloffener, KI-nativer und selbst gehosteter Notiz- und Wissensarbeitsbereich. Erleben Sie den klassischen Drei-Spalten-Workflow (Notizbuchbaum · Notizliste · Editor) unter macOS, Windows, Linux, iOS, Android und Web Clipper, mit nativer lokaler ACP-Agentensynergie, Begleit-Seitenleiste und Diagramm-Notizen. Läuft im kostenlosen Cloudflare-Tarif oder in Docker.",
+      "EdgeEver ist ein quelloffener, KI-nativer und selbst gehosteter Notiz- und Wissensarbeitsbereich als Alternative zu Notion, Obsidian und Evernote. Erleben Sie den klassischen Drei-Spalten-Workflow (Notizbuchbaum · Notizliste · Editor) unter macOS, Windows, Linux, iOS, Android und Web Clipper, mit mehrdimensionalen Tabellen, nativer lokaler ACP-Agentensynergie, Begleit-Seitenleiste und Diagramm-Notizen. Läuft im kostenlosen Cloudflare-Tarif oder in Docker.",
     defaultTitle: `EdgeEver - ${deSiteTagline}`,
     imageAlt: "Screenshot der EdgeEver Notiz-App",
     ogLocale: "de_DE",
@@ -24,6 +24,7 @@ export const deSiteCopy = {
     notionMigration: "Von Notion migrieren",
     flomoMigration: "Von Flomo migrieren",
     bestPractices: "Praxisbeispiele",
+    pluginDocs: "Plugin-API-Doku",
     advancedPlay: "KI-Agenten Workflows",
     blog: "Blog",
     backToBlog: "Zurück zum Blog",
@@ -270,7 +271,7 @@ export const deSiteCopy = {
       },
       {
         title: "Notizen von Drittanbietern migrieren",
-        summary: "Nativer 1-Klick-Import für Evernote, Obsidian und Joplin oder nahtlose Migration via KI-Agent & MCP für Notion, flomo und Memos.",
+        summary: "Nativer 1-Klick-Import für Evernote, Obsidian, Notion, SiYuan, flomo, Joplin, Word (.docx), Markdown und CSV / XLSX oder Migration von Memos u. a. via KI-Agent & MCP.",
         href: "/blog/note-migration-guide",
         cta: "Migrationsleitfaden lesen",
       },

@@ -1,10 +1,10 @@
 export const esSiteTagline =
-  "Aplicación de notas nativa de IA y alternativa a Evernote/Obsidian con sincronización instantánea y MCP nativo. Gratis en Cloudflare o autoalojado con Docker.";
+  "Aplicación de notas nativa de IA y alternativa a Notion/Obsidian/Evernote con sincronización instantánea y MCP nativo. Gratis en Cloudflare o autoalojado con Docker.";
 
 export const esSiteCopy = {
   layout: {
     defaultDescription:
-      "EdgeEver es un espacio de trabajo de notas y base de conocimiento de código abierto, autoalojado y con soporte nativo de IA. Conserva el flujo clásico de tres paneles (Árbol de libretas · Lista de notas · Editor) en macOS, Windows, Linux, iOS, Android y Web Clipper, con sinergia nativa de agentes locales ACP, barra lateral de acompañante y notas con diagramas. Se ejecuta en el plan gratuito de Cloudflare o en Docker.",
+      "EdgeEver es un espacio de trabajo de notas y base de conocimiento de código abierto, autoalojado y nativo de IA, alternativa a Notion, Obsidian y Evernote. Conserva el flujo clásico de tres paneles (Árbol de libretas · Lista de notas · Editor) en macOS, Windows, Linux, iOS, Android y Web Clipper, con tablas multidimensionales, sinergia nativa de agentes locales ACP, barra lateral de acompañante y notas con diagramas. Se ejecuta en el plan gratuito de Cloudflare o en Docker.",
     defaultTitle: `EdgeEver - ${esSiteTagline}`,
     imageAlt: "Captura de pantalla de la aplicación de notas EdgeEver",
     ogLocale: "es_ES",
@@ -24,6 +24,7 @@ export const esSiteCopy = {
     notionMigration: "Migrar desde Notion",
     flomoMigration: "Migrar desde Flomo",
     bestPractices: "Casos de uso",
+    pluginDocs: "Docs de API de plugins",
     advancedPlay: "Flujos con agentes IA",
     blog: "Blog",
     backToBlog: "Volver al blog",
@@ -270,7 +271,7 @@ export const esSiteCopy = {
       },
       {
         title: "Migra desde otras aplicaciones de notas",
-        summary: "Importación nativa en un clic para Evernote, Obsidian y Joplin, o aprovecha agentes de IA y MCP para Notion, flomo y Memos.",
+        summary: "Importación nativa en un clic para Evernote, Obsidian, Notion, SiYuan, flomo, Joplin, Word (.docx), Markdown y CSV / XLSX, o migra Memos y más con agentes de IA y MCP.",
         href: "/blog/note-migration-guide",
         cta: "Ver guía de migración",
       },
